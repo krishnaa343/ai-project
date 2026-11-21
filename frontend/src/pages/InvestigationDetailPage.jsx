@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Play, Cpu, CheckCircle2, AlertCircle, TrendingUp, Users, Compass, DollarSign, ExternalLink } from 'lucide-react';
+import { 
+  ArrowLeft, Play, Cpu, CheckCircle2, AlertCircle, TrendingUp, Users, Compass, 
+  DollarSign, ExternalLink, ShieldAlert, Award, Crosshair, Target 
+} from 'lucide-react';
 import api from '../services/api';
 
 export default function InvestigationDetailPage() {
@@ -11,8 +14,11 @@ export default function InvestigationDetailPage() {
   
   // Agent 1 state
   const [marketReport, setMarketReport] = useState(null);
-  const [marketStatus, setMarketStatus] = useState(null);
-  const [runningAgent, setRunningAgent] = useState(false);
+  const [runningAgent1, setRunningAgent1] = useState(false);
+
+  // Agent 2 state
+  const [competitorReport, setCompetitorReport] = useState(null);
+  const [runningAgent2, setRunningAgent2] = useState(false);
 
   const fetchDetails = () => {
     api.get(`/investigations/${id}`)
@@ -20,14 +26,23 @@ export default function InvestigationDetailPage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
 
+    // Agent 1 status check
     api.get(`/investigations/${id}/agents/market`)
       .then((res) => {
-        setMarketStatus(res.data);
         if (res.data.has_generated_report) {
           api.get(`/investigations/${id}/agents/market/report`).then((rep) => setMarketReport(rep.data));
         }
       })
-      .catch((err) => console.log("Agent 1 status not initialized yet", err));
+      .catch(() => {});
+
+    // Agent 2 status check
+    api.get(`/investigations/${id}/agents/competitor`)
+      .then((res) => {
+        if (res.data.has_generated_report) {
+          api.get(`/investigations/${id}/agents/competitor/report`).then((rep) => setCompetitorReport(rep.data));
+        }
+      })
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -35,7 +50,7 @@ export default function InvestigationDetailPage() {
   }, [id]);
 
   const handleRunAgent1 = async () => {
-    setRunningAgent(true);
+    setRunningAgent1(true);
     try {
       const res = await api.post(`/investigations/${id}/agents/market/run`);
       setMarketReport(res.data);
@@ -43,7 +58,20 @@ export default function InvestigationDetailPage() {
     } catch (err) {
       alert("Error executing Agent 1: " + err.message);
     } finally {
-      setRunningAgent(false);
+      setRunningAgent1(false);
+    }
+  };
+
+  const handleRunAgent2 = async () => {
+    setRunningAgent2(true);
+    try {
+      const res = await api.post(`/investigations/${id}/agents/competitor/run`);
+      setCompetitorReport(res.data);
+      fetchDetails();
+    } catch (err) {
+      alert("Error executing Agent 2: " + err.message);
+    } finally {
+      setRunningAgent2(false);
     }
   };
 
@@ -123,18 +151,16 @@ export default function InvestigationDetailPage() {
 
           <button
             onClick={handleRunAgent1}
-            disabled={runningAgent}
+            disabled={runningAgent1}
             className="inline-flex items-center gap-2 bg-nexus-primary text-white text-xs font-semibold px-4 py-2 rounded hover:bg-black transition-colors disabled:opacity-50"
           >
             <Play size={12} />
-            {runningAgent ? "Running Research Pipeline..." : marketReport ? "Re-run Agent 1" : "Execute Market Agent"}
+            {runningAgent1 ? "Running Research Pipeline..." : marketReport ? "Re-run Agent 1" : "Execute Market Agent"}
           </button>
         </div>
 
-        {/* If Report Generated, Display Comprehensive Market Opportunity Report */}
         {marketReport ? (
           <div className="space-y-6">
-            {/* Executive Summary */}
             <div className="p-4 bg-nexus-bg border border-nexus-border rounded space-y-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-nexus-secondary">Executive Assessment</span>
               <p className="text-xs text-nexus-primary leading-relaxed font-medium">{marketReport.executive_summary}</p>
@@ -144,7 +170,6 @@ export default function InvestigationDetailPage() {
               </div>
             </div>
 
-            {/* Market Sizing (TAM / SAM / SOM) */}
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary mb-3 flex items-center gap-2">
                 <DollarSign size={14} className="text-nexus-accent" />
@@ -175,7 +200,6 @@ export default function InvestigationDetailPage() {
               </div>
             </div>
 
-            {/* Customer Segments */}
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary mb-3 flex items-center gap-2">
                 <Users size={14} className="text-nexus-accent" />
@@ -193,38 +217,116 @@ export default function InvestigationDetailPage() {
                 ))}
               </div>
             </div>
-
-            {/* Evidence Register */}
-            {marketReport.evidence_register && marketReport.evidence_register.length > 0 && (
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary mb-2 flex items-center gap-2">
-                  <Compass size={14} className="text-nexus-accent" />
-                  Traceable Evidence Register ({marketReport.evidence_register.length} sources)
-                </h4>
-                <div className="space-y-1.5 text-xs">
-                  {marketReport.evidence_register.map((ev, i) => (
-                    <div key={i} className="p-2.5 bg-nexus-bg rounded border border-nexus-border flex items-center justify-between">
-                      <div>
-                        <span className="font-semibold text-nexus-primary">{ev.source_title}</span>
-                        <span className="text-[10px] text-nexus-secondary block">{ev.source_domain} • {ev.source_type}</span>
-                      </div>
-                      <a href={ev.source_url} target="_blank" rel="noreferrer" className="text-nexus-primary hover:underline text-[11px] flex items-center gap-1">
-                        Source Link <ExternalLink size={10} />
-                      </a>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         ) : (
           <div className="p-8 text-center bg-nexus-bg border border-dashed border-nexus-border rounded">
-            <p className="text-xs text-nexus-secondary">
-              Agent 1 has not generated a Market Opportunity Report for this venture yet.
-            </p>
-            <p className="text-[11px] text-nexus-secondary mt-1">
-              Click "Execute Market Agent" above to run the 7-stage research pipeline.
-            </p>
+            <p className="text-xs text-nexus-secondary">Agent 1 has not generated a Market Opportunity Report for this venture yet.</p>
+          </div>
+        )}
+      </div>
+
+      {/* AGENT 2: COMPETITOR & STRATEGIC INTELLIGENCE SPECIALIST PANEL */}
+      <div className="bg-nexus-card border border-nexus-border rounded p-6 space-y-6">
+        <div className="flex items-center justify-between border-b border-nexus-border pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded bg-nexus-accent text-nexus-sidebar flex items-center justify-center font-bold text-xs">
+              A2
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-nexus-primary uppercase tracking-wide">
+                Agent 2: Competitor & Strategic Intelligence
+              </h3>
+              <p className="text-xs text-nexus-secondary">
+                Integrated from Teammate Repo • Core Question: "How can this business compete successfully?"
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleRunAgent2}
+            disabled={runningAgent2}
+            className="inline-flex items-center gap-2 bg-nexus-primary text-white text-xs font-semibold px-4 py-2 rounded hover:bg-black transition-colors disabled:opacity-50"
+          >
+            <Play size={12} />
+            {runningAgent2 ? "Analyzing Competitor Landscape..." : competitorReport ? "Re-run Agent 2" : "Execute Competitor Agent"}
+          </button>
+        </div>
+
+        {competitorReport ? (
+          <div className="space-y-6">
+            {/* Executive Summary */}
+            <div className="p-4 bg-nexus-bg border border-nexus-border rounded space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-nexus-secondary">Strategic Competitive Verdict</span>
+              <p className="text-xs text-nexus-primary leading-relaxed font-medium">{competitorReport.executive_summary}</p>
+              <div className="flex items-center gap-4 pt-1 text-xs text-nexus-secondary">
+                <span>Threat Level: <strong className="text-amber-600">{competitorReport.overall_competitive_threat_level}</strong></span>
+                <span>Verdict: <strong className="text-nexus-primary">{competitorReport.strategic_verdict}</strong></span>
+              </div>
+            </div>
+
+            {/* Competitor Profiles */}
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary mb-3 flex items-center gap-2">
+                <Target size={14} className="text-nexus-accent" />
+                Discovered Competitors ({competitorReport.competitors.length} Profiles)
+              </h4>
+              <div className="grid grid-cols-3 gap-4">
+                {competitorReport.competitors.map((comp, idx) => (
+                  <div key={idx} className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-bold text-nexus-primary">{comp.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-nexus-bg border border-nexus-border font-medium">
+                        {comp.competitor_type}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-nexus-secondary">Positioning: {comp.market_positioning}</p>
+                    {comp.price_range && (
+                      <p className="text-xs font-semibold text-nexus-primary">
+                        Typical: ${comp.price_range.typical_price.toLocaleString()} USD
+                      </p>
+                    )}
+                    <div className="pt-1 text-[11px]">
+                      <strong className="text-emerald-700 block">Strengths:</strong>
+                      <span className="text-nexus-secondary">{comp.strengths.slice(0, 2).join(", ")}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Market Gaps & Strategic Differentiation */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Crosshair size={13} className="text-nexus-accent" />
+                  Identified Market White Spaces
+                </h5>
+                {competitorReport.market_gaps.map((gap, i) => (
+                  <div key={i} className="text-xs pt-1 border-t border-nexus-border">
+                    <strong className="text-nexus-primary block">{gap.title}</strong>
+                    <p className="text-nexus-secondary text-[11px] mt-0.5">{gap.description}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Award size={13} className="text-nexus-accent" />
+                  Recommended Differentiation Strategies
+                </h5>
+                {competitorReport.differentiation_strategies.map((strat, i) => (
+                  <div key={i} className="text-xs pt-1 border-t border-nexus-border">
+                    <strong className="text-nexus-primary block">{strat.title}</strong>
+                    <p className="text-nexus-secondary text-[11px] mt-0.5">{strat.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-nexus-bg border border-dashed border-nexus-border rounded">
+            <p className="text-xs text-nexus-secondary">Agent 2 has not generated a Competitive Intelligence Report for this venture yet.</p>
+            <p className="text-[11px] text-nexus-secondary mt-1">Click "Execute Competitor Agent" above to run competitor discovery and positioning analysis.</p>
           </div>
         )}
       </div>
