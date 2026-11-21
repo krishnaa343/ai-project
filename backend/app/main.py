@@ -13,6 +13,7 @@ from backend.app.api.routes import (
     health,
     investigations,
     agents,
+    agent_market,
     ai_status,
     research_status,
     usage,
@@ -59,6 +60,7 @@ app.add_exception_handler(Exception, global_unhandled_exception_handler)
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(investigations.router, prefix="/api/v1")
 app.include_router(agents.router, prefix="/api/v1")
+app.include_router(agent_market.router, prefix="/api/v1")
 app.include_router(ai_status.router, prefix="/api/v1")
 app.include_router(research_status.router, prefix="/api/v1")
 app.include_router(usage.router, prefix="/api/v1")
