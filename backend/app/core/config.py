@@ -1,5 +1,4 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
 from typing import Optional
 
 
@@ -34,14 +33,28 @@ class Settings(BaseSettings):
     DATABASE_MAX_OVERFLOW: int = 20
     DATABASE_POOL_TIMEOUT: int = 30
 
-    # LLM Settings (Mock provider by default for zero-cost Phase 1 & 2)
-    LLM_PROVIDER: str = "mock"
+    # LLM Infrastructure (Phase 3)
+    LLM_PROVIDER: str = "mock"  # "mock" | "openai"
     LLM_MODEL: str = "gpt-4o-mini"
     OPENAI_API_KEY: Optional[str] = None
     GEMINI_API_KEY: Optional[str] = None
+    LLM_TEMPERATURE: float = 0.2
+    LLM_MAX_OUTPUT_TOKENS: int = 2000
+    LLM_TIMEOUT_SECONDS: int = 60
 
-    # Search & External APIs
+    # Web Search Infrastructure (Phase 3)
+    SEARCH_PROVIDER: str = "mock"  # "mock" | "tavily"
     TAVILY_API_KEY: Optional[str] = None
+    SEARCH_MAX_RESULTS: int = 5
+    SEARCH_TIMEOUT_SECONDS: int = 15
+
+    # Web Content Extraction & SSRF Protections
+    EXTRACTION_MAX_BYTES: int = 1_048_576  # 1 MB maximum download size
+    EXTRACTION_TIMEOUT_SECONDS: int = 15
+
+    # Research Caching
+    CACHE_DEFAULT_TTL_SECONDS: int = 3600  # 1 hour
+    CACHE_MAX_ENTRIES: int = 1000
 
     # Qdrant Vector DB
     QDRANT_URL: Optional[str] = None

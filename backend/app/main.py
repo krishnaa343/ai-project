@@ -9,7 +9,14 @@ from backend.app.middleware.error_handler import (
     global_unhandled_exception_handler
 )
 from shared.exceptions import NexusBaseException
-from backend.app.api.routes import health, investigations, agents
+from backend.app.api.routes import (
+    health,
+    investigations,
+    agents,
+    ai_status,
+    research_status,
+    usage,
+)
 
 
 @asynccontextmanager
@@ -17,6 +24,7 @@ async def lifespan(app: FastAPI):
     """Application lifecycle hooks."""
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION} ({settings.APP_ENV})")
     logger.info(f"LLM Provider: {settings.LLM_PROVIDER} | Model: {settings.LLM_MODEL}")
+    logger.info(f"Search Provider: {settings.SEARCH_PROVIDER}")
     yield
     logger.info(f"Shutting down {settings.APP_NAME}")
 
@@ -51,3 +59,6 @@ app.add_exception_handler(Exception, global_unhandled_exception_handler)
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(investigations.router, prefix="/api/v1")
 app.include_router(agents.router, prefix="/api/v1")
+app.include_router(ai_status.router, prefix="/api/v1")
+app.include_router(research_status.router, prefix="/api/v1")
+app.include_router(usage.router, prefix="/api/v1")
