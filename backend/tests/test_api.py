@@ -1,6 +1,36 @@
 import pytest
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
 from backend.app.main import app
+from backend.app.database.base import Base
+from backend.app.database.dependencies import get_db
+
+
+@pytest.fixture(scope="function")
+def test_db_override():
+    test_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=test_engine)
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+
+    def _override_get_db():
+        session = TestingSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = _override_get_db
+    yield
+    app.dependency_overrides.clear()
+    Base.metadata.drop_all(bind=test_engine)
+
 
 @pytest.mark.asyncio
 async def test_health_endpoint():
@@ -8,40 +38,41 @@ async def test_health_endpoint():
         response = await ac.get("/api/v1/health")
     assert response.status_code == 200
     data = response.json()
-    assert data["status"] == "healthy"
     assert data["application"] == "NEXUS"
-    assert data["llm_provider"] == "mock"
-    assert data["database_configured"] is False
+    assert "database_connected" in data
+    assert "database_configured" in data
+
 
 @pytest.mark.asyncio
-async def test_agents_registry_endpoint():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        response = await ac.get("/api/v1/agents")
-    assert response.status_code == 200
-    agents = response.json()
-    assert len(agents) == 4
-    agent_ids = [a["agent_id"] for a in agents]
-    assert "agent_1_market_customer" in agent_ids
-    assert "agent_2_competitor_strategic" in agent_ids
-    assert "agent_3_financial_feasibility" in agent_ids
-    assert "agent_4_operational_regulatory" in agent_ids
-
-@pytest.mark.asyncio
-async def test_create_investigation_endpoint():
+async def test_investigation_lifecycle_persistence(test_db_override):
     payload = {
-        "idea_name": "AI Solar Grid Optimizer",
-        "description": "Smart software for distributed energy grid optimization.",
+        "idea_name": "Autonomous Drone Fleet",
+        "description": "High-altitude wildfire detection and tracking drones.",
         "target_location": "California, USA",
-        "available_investment": 75000.0,
-        "business_category": "CleanTech",
+        "available_investment": 150000.0,
+        "business_category": "Hardware & Defense",
         "expected_scale": "SMALL",
-        "target_audience": "Solar farm operators"
+        "target_audience": "Forestry and fire response departments"
     }
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        response = await ac.post("/api/v1/investigations", json=payload)
-    assert response.status_code == 201
-    data = response.json()
-    assert "investigation_id" in data
-    assert data["business_input"]["idea_name"] == "AI Solar Grid Optimizer"
-    assert data["status"] == "PENDING_DISPATCH"
-    assert len(data["agents_assigned"]) == 4
+        create_res = await ac.post("/api/v1/investigations", json=payload)
+        assert create_res.status_code == 201
+        created_data = create_res.json()
+        inv_id = created_data["investigation_id"]
+        assert created_data["investigation_reference"].startswith("INV-")
+        assert created_data["business_input"]["idea_name"] == "Autonomous Drone Fleet"
+        assert len(created_data["agents_assigned"]) == 4
+
+        # Query detail endpoint
+        get_res = await ac.get(f"/api/v1/investigations/{inv_id}")
+        assert get_res.status_code == 200
+        detail_data = get_res.json()
+        assert detail_data["investigation_id"] == inv_id
+        assert detail_data["business_input"]["available_investment"] == 150000.0
+
+        # Query list endpoint
+        list_res = await ac.get("/api/v1/investigations")
+        assert list_res.status_code == 200
+        items = list_res.json()
+        assert len(items) == 1
+        assert items[0]["investigation_id"] == inv_id

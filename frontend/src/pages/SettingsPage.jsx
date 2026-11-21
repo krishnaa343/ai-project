@@ -1,13 +1,27 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Shield, Database, Cpu, Lock } from 'lucide-react';
+import api from '../services/api';
 
 export default function SettingsPage() {
+  const [health, setHealth] = useState({
+    database_configured: false,
+    database_connected: false,
+    database_details: 'Checking...',
+    llm_provider: 'mock'
+  });
+
+  useEffect(() => {
+    api.get('/health')
+      .then((res) => setHealth(res.data))
+      .catch((err) => console.error(err));
+  }, []);
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-nexus-primary tracking-tight">System Configuration & Safeguards</h1>
         <p className="text-sm text-nexus-secondary mt-1">
-          Centralized environment, LLM cost management limits, and integration status.
+          Centralized environment, LLM cost management limits, and PostgreSQL database status.
         </p>
       </div>
 
@@ -42,8 +56,17 @@ export default function SettingsPage() {
           </div>
           <div className="space-y-3 text-xs">
             <div className="flex justify-between items-center py-2 border-b border-nexus-border">
-              <span className="text-nexus-secondary">PostgreSQL Persistence</span>
-              <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 font-medium">Phase 2 Ready (Schema Designed)</span>
+              <div>
+                <span className="text-nexus-primary font-medium block">PostgreSQL Persistence</span>
+                <span className="text-nexus-secondary text-[11px] block">{health.database_details}</span>
+              </div>
+              <span className={`px-2 py-0.5 rounded font-medium ${
+                health.database_connected
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+              }`}>
+                {health.database_connected ? 'Connected' : 'Unreachable / Check Service'}
+              </span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-nexus-border">
               <span className="text-nexus-secondary">Qdrant Vector Database</span>

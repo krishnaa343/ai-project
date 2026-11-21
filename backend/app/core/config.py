@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     """
     Centralized configuration management for NEXUS.
     Loads from environment variables and .env file.
-    Does not crash when optional keys are absent.
+    Does not crash when optional keys or external services are absent.
     """
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -28,10 +28,13 @@ class Settings(BaseSettings):
     # Frontend / CORS
     FRONTEND_URL: str = "http://localhost:5173"
 
-    # Database (PostgreSQL - Phase 2 integration)
+    # Database (PostgreSQL - SQLAlchemy 2.x)
     DATABASE_URL: Optional[str] = None
+    DATABASE_POOL_SIZE: int = 10
+    DATABASE_MAX_OVERFLOW: int = 20
+    DATABASE_POOL_TIMEOUT: int = 30
 
-    # LLM Settings (Mock provider by default for zero-cost Phase 1)
+    # LLM Settings (Mock provider by default for zero-cost Phase 1 & 2)
     LLM_PROVIDER: str = "mock"
     LLM_MODEL: str = "gpt-4o-mini"
     OPENAI_API_KEY: Optional[str] = None

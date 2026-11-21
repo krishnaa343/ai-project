@@ -8,5 +8,7 @@ class HealthResponse(BaseModel):
     version: str = "1.0.0"
     environment: str
     database_configured: bool
+    database_connected: bool
+    database_details: str
     qdrant_configured: bool
     llm_provider: str
