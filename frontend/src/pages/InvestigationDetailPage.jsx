@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { 
   ArrowLeft, Play, Cpu, CheckCircle2, AlertCircle, TrendingUp, Users, Compass, 
   DollarSign, ExternalLink, ShieldAlert, Award, Crosshair, Target, BarChart3,
-  Calculator, PieChart, Activity
+  Calculator, PieChart, Activity, Building, Truck, Briefcase, FileCheck, MapPin
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -24,6 +24,10 @@ export default function InvestigationDetailPage() {
   // Agent 3 state
   const [financialReport, setFinancialReport] = useState(null);
   const [runningAgent3, setRunningAgent3] = useState(false);
+
+  // Agent 4 state
+  const [operationalReport, setOperationalReport] = useState(null);
+  const [runningAgent4, setRunningAgent4] = useState(false);
 
   const fetchDetails = () => {
     api.get(`/investigations/${id}`)
@@ -54,6 +58,15 @@ export default function InvestigationDetailPage() {
       .then((res) => {
         if (res.data.has_generated_report) {
           api.get(`/investigations/${id}/agents/financial/report`).then((rep) => setFinancialReport(rep.data));
+        }
+      })
+      .catch(() => {});
+
+    // Agent 4 status check
+    api.get(`/investigations/${id}/agents/operational`)
+      .then((res) => {
+        if (res.data.has_generated_report) {
+          api.get(`/investigations/${id}/agents/operational/report`).then((rep) => setOperationalReport(rep.data));
         }
       })
       .catch(() => {});
@@ -99,6 +112,19 @@ export default function InvestigationDetailPage() {
       alert("Error executing Agent 3: " + err.message);
     } finally {
       setRunningAgent3(false);
+    }
+  };
+
+  const handleRunAgent4 = async () => {
+    setRunningAgent4(true);
+    try {
+      const res = await api.post(`/investigations/${id}/agents/operational/run`);
+      setOperationalReport(res.data);
+      fetchDetails();
+    } catch (err) {
+      alert("Error executing Agent 4: " + err.message);
+    } finally {
+      setRunningAgent4(false);
     }
   };
 
@@ -524,6 +550,216 @@ export default function InvestigationDetailPage() {
           <div className="p-8 text-center bg-nexus-bg border border-dashed border-nexus-border rounded">
             <p className="text-xs text-nexus-secondary">Agent 3 has not generated a Financial Feasibility Report for this venture yet.</p>
             <p className="text-[11px] text-nexus-secondary mt-1">Click "Execute Financial Agent" above to run deterministic cash flow, break-even, and DCF return modeling.</p>
+          </div>
+        )}
+      </div>
+
+      {/* AGENT 4: OPERATIONAL & REGULATORY INTELLIGENCE SPECIALIST PANEL */}
+      <div className="bg-nexus-card border border-nexus-border rounded p-6 space-y-6">
+        <div className="flex items-center justify-between border-b border-nexus-border pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded bg-amber-700 text-white flex items-center justify-center font-bold text-xs">
+              A4
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-nexus-primary uppercase tracking-wide">
+                Agent 4: Operational & Regulatory Intelligence
+              </h3>
+              <p className="text-xs text-nexus-secondary">
+                Permits, Facilities, Workforce, Supply Chain & Roadmap • Core Question: "Can this business be established and operated?"
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleRunAgent4}
+            disabled={runningAgent4}
+            className="inline-flex items-center gap-2 bg-nexus-primary text-white text-xs font-semibold px-4 py-2 rounded hover:bg-black transition-colors disabled:opacity-50"
+          >
+            <Play size={12} />
+            {runningAgent4 ? "Analyzing Operational Viability..." : operationalReport ? "Re-run Agent 4" : "Execute Operational Agent"}
+          </button>
+        </div>
+
+        {operationalReport ? (
+          <div className="space-y-6">
+            {/* Executive Summary & Feasibility Verdict */}
+            <div className="p-4 bg-nexus-bg border border-nexus-border rounded space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-nexus-secondary">Operational Feasibility Assessment</span>
+              <p className="text-xs text-nexus-primary leading-relaxed font-medium">{operationalReport.executive_summary}</p>
+              <div className="flex items-center gap-6 pt-1 text-xs text-nexus-secondary">
+                <span>Verdict: <strong className={operationalReport.overall_verdict === "FEASIBLE" ? "text-emerald-700" : "text-amber-600"}>{operationalReport.overall_verdict}</strong></span>
+                <span>Jurisdiction: <strong className="text-nexus-primary">{operationalReport.jurisdiction.country} ({operationalReport.jurisdiction.state_or_province || "General"})</strong></span>
+                <span>Facility: <strong className="text-nexus-primary">{operationalReport.infrastructure.facility_type}</strong></span>
+              </div>
+            </div>
+
+            {/* Regulatory Compliance Cards */}
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary mb-3 flex items-center gap-2">
+                <FileCheck size={14} className="text-nexus-accent" />
+                Statutory Approvals & Regulatory Compliance ({operationalReport.regulatory_compliance.length} Requirements)
+              </h4>
+              <div className="grid grid-cols-2 gap-4">
+                {operationalReport.regulatory_compliance.map((req, idx) => (
+                  <div key={idx} className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                    <div className="flex justify-between items-start">
+                      <span className="text-xs font-bold text-nexus-primary">{req.requirement_name}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                        req.applicability === "MANDATORY" ? "bg-red-50 text-red-700 border border-red-200" : "bg-nexus-bg text-nexus-secondary"
+                      }`}>
+                        {req.applicability}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-nexus-secondary">{req.why_applies}</p>
+                    <div className="text-[11px] space-y-0.5 pt-1 border-t border-nexus-border/50 text-nexus-secondary">
+                      <div><strong>Authority:</strong> {req.regulatory_authority}</div>
+                      <div><strong>Estimated Timeline:</strong> {req.estimated_processing_time || "Standard"}</div>
+                      {req.fees && <div><strong>Fees:</strong> {req.fees}</div>}
+                    </div>
+                    {req.official_reference_url && (
+                      <a 
+                        href={req.official_reference_url} 
+                        target="_blank" 
+                        rel="noreferrer" 
+                        className="inline-flex items-center gap-1 text-[10px] text-blue-600 hover:underline pt-1"
+                      >
+                        Official Reference Source <ExternalLink size={10} />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Infrastructure & Workforce Schedules */}
+            <div className="grid grid-cols-2 gap-4">
+              {/* Infrastructure */}
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Building size={13} className="text-nexus-accent" />
+                  Facility & Utilities Assessment
+                </h5>
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between py-1 border-b border-nexus-border/50">
+                    <span className="text-nexus-secondary">Recommended Facility:</span>
+                    <strong className="text-nexus-primary">{operationalReport.infrastructure.facility_type}</strong>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-nexus-border/50">
+                    <span className="text-nexus-secondary">Space Sizing:</span>
+                    <strong className="text-nexus-primary">{operationalReport.infrastructure.space_requirement_sqft ? `${operationalReport.infrastructure.space_requirement_sqft} sqft` : "Flexible"}</strong>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-nexus-border/50">
+                    <span className="text-nexus-secondary">Monthly Facility Lease:</span>
+                    <strong className="text-nexus-primary">${Number(operationalReport.infrastructure.estimated_monthly_facility_cost).toLocaleString()}/mo</strong>
+                  </div>
+                  <div className="pt-2">
+                    <strong className="text-[11px] text-nexus-primary block mb-1">Critical Utilities:</strong>
+                    <ul className="list-disc pl-4 text-[11px] text-nexus-secondary space-y-0.5">
+                      {operationalReport.infrastructure.critical_utilities.map((u, i) => (
+                        <li key={i}>{u}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* Workforce */}
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Briefcase size={13} className="text-nexus-accent" />
+                  Workforce & Staffing ({operationalReport.workforce.total_initial_headcount} Staff • ${Number(operationalReport.workforce.total_monthly_payroll).toLocaleString()}/mo)
+                </h5>
+                <div className="space-y-2 text-xs">
+                  {operationalReport.workforce.roles.map((r, i) => (
+                    <div key={i} className="p-2 bg-nexus-bg rounded border border-nexus-border flex justify-between items-center text-[11px]">
+                      <div>
+                        <span className="font-bold text-nexus-primary">{r.role_title}</span>
+                        <span className="text-[10px] text-nexus-secondary block">{r.headcount} employee(s) • {r.employment_type}</span>
+                      </div>
+                      <strong className="text-nexus-primary">${Number(r.total_monthly_cost).toLocaleString()}/mo</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Supply Chain & Operational Risks */}
+            <div className="grid grid-cols-2 gap-4">
+              {/* Supply Chain */}
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Truck size={13} className="text-nexus-accent" />
+                  Supply Chain Intelligence ({operationalReport.supply_chain.suppliers.length} Sources)
+                </h5>
+                <div className="space-y-2">
+                  {operationalReport.supply_chain.suppliers.map((s, idx) => (
+                    <div key={idx} className="p-2.5 bg-nexus-bg rounded border border-nexus-border text-xs space-y-1">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-nexus-primary">{s.supplier_name}</span>
+                        <span className="text-[10px] px-1 py-0.5 rounded bg-white border border-nexus-border font-medium">
+                          {s.category}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-nexus-secondary">{s.notes || s.products_services.join(", ")}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Operational Risk Matrix */}
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <ShieldAlert size={13} className="text-nexus-accent" />
+                  Operational Risk Assessment
+                </h5>
+                <div className="space-y-2">
+                  {operationalReport.operational_risks.map((risk, idx) => (
+                    <div key={idx} className="p-2.5 bg-nexus-bg rounded border border-nexus-border text-xs space-y-1">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-nexus-primary">{risk.risk_name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                          risk.risk_score >= 12 ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"
+                        }`}>
+                          Score: {risk.risk_score}/25
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-nexus-secondary">{risk.mitigation_strategy}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Launch Roadmap */}
+            <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                <MapPin size={13} className="text-nexus-accent" />
+                Business Establishment & Launch Roadmap ({operationalReport.launch_roadmap.length} Phased Milestones)
+              </h5>
+              <div className="grid grid-cols-3 gap-3">
+                {operationalReport.launch_roadmap.map((m) => (
+                  <div key={m.milestone_id} className="p-3 bg-nexus-bg rounded border border-nexus-border text-xs space-y-1.5">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-nexus-primary text-white">
+                        Phase {m.phase_number}
+                      </span>
+                      <span className="text-[10px] text-nexus-secondary font-medium">{m.estimated_duration_weeks} wks</span>
+                    </div>
+                    <strong className="text-nexus-primary block text-[11px]">{m.name}</strong>
+                    <p className="text-[10px] text-nexus-secondary leading-relaxed">{m.description}</p>
+                    <div className="text-[10px] text-nexus-primary pt-1 border-t border-nexus-border/50">
+                      <strong>Budget:</strong> ${Number(m.estimated_cost).toLocaleString()}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-nexus-bg border border-dashed border-nexus-border rounded">
+            <p className="text-xs text-nexus-secondary">Agent 4 has not generated an Operational Feasibility Report for this venture yet.</p>
+            <p className="text-[11px] text-nexus-secondary mt-1">Click "Execute Operational Agent" above to run licensing, facilities, workforce, and roadmap modeling.</p>
           </div>
         )}
       </div>
