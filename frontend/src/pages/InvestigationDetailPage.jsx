@@ -186,9 +186,23 @@ export default function InvestigationDetailPage() {
           </span>
           <h1 className="text-2xl font-bold text-nexus-primary tracking-tight mt-1">{business_input.idea_name}</h1>
         </div>
-        <span className="text-xs px-3 py-1 rounded bg-[#EAEAEA] text-nexus-primary font-semibold uppercase tracking-wider">
-          {data.status}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/reports/download/pdf`, '_blank')}
+            className="inline-flex items-center gap-1.5 bg-nexus-primary text-white text-xs font-semibold px-3 py-1.5 rounded hover:bg-black transition-colors"
+          >
+            <Download size={13} /> Export PDF
+          </button>
+          <button
+            onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/reports/export/json`, '_blank')}
+            className="inline-flex items-center gap-1.5 bg-white border border-nexus-border text-nexus-primary text-xs font-semibold px-3 py-1.5 rounded hover:bg-nexus-bg transition-colors"
+          >
+            <FileText size={13} /> JSON
+          </button>
+          <span className="text-xs px-3 py-1 rounded bg-[#EAEAEA] text-nexus-primary font-semibold uppercase tracking-wider">
+            {data.status}
+          </span>
+        </div>
       </div>
 
       {/* Overview Metric Cards */}
@@ -955,6 +969,45 @@ export default function InvestigationDetailPage() {
             <p className="text-[11px] text-nexus-secondary mt-1">Click "Execute Operational Agent" above to run licensing, facilities, workforce, and roadmap modeling.</p>
           </div>
         )}
+      </div>
+
+      {/* CENTRALIZED EVIDENCE EXPLORER & CSV EXPORTS */}
+      <div className="bg-nexus-card border border-nexus-border rounded p-6 space-y-4">
+        <div className="flex justify-between items-center border-b border-nexus-border pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-nexus-primary uppercase tracking-wide flex items-center gap-2">
+              <Compass size={15} className="text-nexus-accent" />
+              Evidence Explorer & Data Exports
+            </h3>
+            <p className="text-xs text-nexus-secondary">Download tabular datasets and verifiable external source citations.</p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/exports/financial.csv`, '_blank')}
+              className="px-2.5 py-1 text-xs bg-white border border-nexus-border rounded hover:bg-nexus-bg text-nexus-primary font-medium"
+            >
+              Financial CSV
+            </button>
+            <button
+              onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/exports/risks.csv`, '_blank')}
+              className="px-2.5 py-1 text-xs bg-white border border-nexus-border rounded hover:bg-nexus-bg text-nexus-primary font-medium"
+            >
+              Risks CSV
+            </button>
+            <button
+              onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/exports/roadmap.csv`, '_blank')}
+              className="px-2.5 py-1 text-xs bg-white border border-nexus-border rounded hover:bg-nexus-bg text-nexus-primary font-medium"
+            >
+              Roadmap CSV
+            </button>
+            <button
+              onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/exports/evidence.csv`, '_blank')}
+              className="px-2.5 py-1 text-xs bg-white border border-nexus-border rounded hover:bg-nexus-bg text-nexus-primary font-medium"
+            >
+              Evidence CSV
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
