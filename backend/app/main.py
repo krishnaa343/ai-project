@@ -15,6 +15,7 @@ from backend.app.api.routes import (
     agents,
     agent_market,
     agent_competitor,
+    agent_financial,
     ai_status,
     research_status,
     usage,
@@ -63,6 +64,7 @@ app.include_router(investigations.router, prefix="/api/v1")
 app.include_router(agents.router, prefix="/api/v1")
 app.include_router(agent_market.router, prefix="/api/v1")
 app.include_router(agent_competitor.router, prefix="/api/v1")
+app.include_router(agent_financial.router, prefix="/api/v1")
 app.include_router(ai_status.router, prefix="/api/v1")
 app.include_router(research_status.router, prefix="/api/v1")
 app.include_router(usage.router, prefix="/api/v1")

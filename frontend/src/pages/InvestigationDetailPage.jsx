@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { 
   ArrowLeft, Play, Cpu, CheckCircle2, AlertCircle, TrendingUp, Users, Compass, 
-  DollarSign, ExternalLink, ShieldAlert, Award, Crosshair, Target 
+  DollarSign, ExternalLink, ShieldAlert, Award, Crosshair, Target, BarChart3,
+  Calculator, PieChart, Activity
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -19,6 +20,10 @@ export default function InvestigationDetailPage() {
   // Agent 2 state
   const [competitorReport, setCompetitorReport] = useState(null);
   const [runningAgent2, setRunningAgent2] = useState(false);
+
+  // Agent 3 state
+  const [financialReport, setFinancialReport] = useState(null);
+  const [runningAgent3, setRunningAgent3] = useState(false);
 
   const fetchDetails = () => {
     api.get(`/investigations/${id}`)
@@ -40,6 +45,15 @@ export default function InvestigationDetailPage() {
       .then((res) => {
         if (res.data.has_generated_report) {
           api.get(`/investigations/${id}/agents/competitor/report`).then((rep) => setCompetitorReport(rep.data));
+        }
+      })
+      .catch(() => {});
+
+    // Agent 3 status check
+    api.get(`/investigations/${id}/agents/financial`)
+      .then((res) => {
+        if (res.data.has_generated_report) {
+          api.get(`/investigations/${id}/agents/financial/report`).then((rep) => setFinancialReport(rep.data));
         }
       })
       .catch(() => {});
@@ -72,6 +86,19 @@ export default function InvestigationDetailPage() {
       alert("Error executing Agent 2: " + err.message);
     } finally {
       setRunningAgent2(false);
+    }
+  };
+
+  const handleRunAgent3 = async () => {
+    setRunningAgent3(true);
+    try {
+      const res = await api.post(`/investigations/${id}/agents/financial/run`);
+      setFinancialReport(res.data);
+      fetchDetails();
+    } catch (err) {
+      alert("Error executing Agent 3: " + err.message);
+    } finally {
+      setRunningAgent3(false);
     }
   };
 
@@ -327,6 +354,176 @@ export default function InvestigationDetailPage() {
           <div className="p-8 text-center bg-nexus-bg border border-dashed border-nexus-border rounded">
             <p className="text-xs text-nexus-secondary">Agent 2 has not generated a Competitive Intelligence Report for this venture yet.</p>
             <p className="text-[11px] text-nexus-secondary mt-1">Click "Execute Competitor Agent" above to run competitor discovery and positioning analysis.</p>
+          </div>
+        )}
+      </div>
+
+      {/* AGENT 3: FINANCIAL FEASIBILITY & INVESTMENT AGENT PANEL */}
+      <div className="bg-nexus-card border border-nexus-border rounded p-6 space-y-6">
+        <div className="flex items-center justify-between border-b border-nexus-border pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded bg-emerald-700 text-white flex items-center justify-center font-bold text-xs">
+              A3
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-nexus-primary uppercase tracking-wide">
+                Agent 3: Financial Feasibility & Investment Intelligence
+              </h3>
+              <p className="text-xs text-nexus-secondary">
+                Deterministic Cash Flows & Returns • Core Question: "Can this business generate sustainable returns?"
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleRunAgent3}
+            disabled={runningAgent3}
+            className="inline-flex items-center gap-2 bg-nexus-primary text-white text-xs font-semibold px-4 py-2 rounded hover:bg-black transition-colors disabled:opacity-50"
+          >
+            <Play size={12} />
+            {runningAgent3 ? "Evaluating Financial Models..." : financialReport ? "Re-run Agent 3" : "Execute Financial Agent"}
+          </button>
+        </div>
+
+        {financialReport ? (
+          <div className="space-y-6">
+            {/* Executive Summary & Viability Verdict */}
+            <div className="p-4 bg-nexus-bg border border-nexus-border rounded space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-nexus-secondary">Financial Viability Assessment</span>
+              <p className="text-xs text-nexus-primary leading-relaxed font-medium">{financialReport.executive_summary}</p>
+              <div className="flex items-center gap-6 pt-1 text-xs text-nexus-secondary">
+                <span>Verdict: <strong className={financialReport.overall_financial_viability_verdict === "VIABLE" ? "text-emerald-700" : "text-amber-600"}>{financialReport.overall_financial_viability_verdict}</strong></span>
+                <span>Adequacy: <strong className="text-nexus-primary">{financialReport.capital_adequacy_assessment}</strong></span>
+              </div>
+            </div>
+
+            {/* Investment Return Metrics Cards */}
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary mb-3 flex items-center gap-2">
+                <Calculator size={14} className="text-nexus-accent" />
+                Key Investment Return Metrics (3-Year Horizon)
+              </h4>
+              <div className="grid grid-cols-4 gap-4">
+                <div className="p-4 bg-white border border-nexus-border rounded">
+                  <span className="text-[11px] font-semibold text-nexus-secondary block">Net Present Value (NPV)</span>
+                  <p className="text-lg font-bold text-emerald-600 mt-1">
+                    ${Number(financialReport.returns.net_present_value).toLocaleString()}
+                  </p>
+                  <p className="text-[10px] text-nexus-secondary mt-1">Discount Rate: {(financialReport.returns.discount_rate_annual * 100).toFixed(0)}%</p>
+                </div>
+                <div className="p-4 bg-white border border-nexus-border rounded">
+                  <span className="text-[11px] font-semibold text-nexus-secondary block">Internal Rate of Return (IRR)</span>
+                  <p className="text-lg font-bold text-nexus-primary mt-1">
+                    {financialReport.returns.internal_rate_of_return !== null ? `${(financialReport.returns.internal_rate_of_return * 100).toFixed(1)}%` : "N/A"}
+                  </p>
+                  <p className="text-[10px] text-nexus-secondary mt-1">Annualized cash flow return</p>
+                </div>
+                <div className="p-4 bg-white border border-nexus-border rounded">
+                  <span className="text-[11px] font-semibold text-nexus-secondary block">Payback Period</span>
+                  <p className="text-lg font-bold text-nexus-primary mt-1">
+                    {financialReport.returns.payback_period_months !== null ? `${financialReport.returns.payback_period_months} mo` : "N/A"}
+                  </p>
+                  <p className="text-[10px] text-nexus-secondary mt-1">Estimated break-even recovery</p>
+                </div>
+                <div className="p-4 bg-white border border-nexus-border rounded">
+                  <span className="text-[11px] font-semibold text-nexus-secondary block">3-Year ROI</span>
+                  <p className="text-lg font-bold text-emerald-600 mt-1">
+                    {financialReport.returns.roi_three_year_percentage.toFixed(1)}%
+                  </p>
+                  <p className="text-[10px] text-nexus-secondary mt-1">Total cumulative net profit / CAPEX</p>
+                </div>
+              </div>
+            </div>
+
+            {/* CAPEX & OPEX Breakdowns */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <div className="flex justify-between items-center">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                    <PieChart size={13} className="text-nexus-accent" />
+                    Initial CAPEX: ${Number(financialReport.capex.total_capex).toLocaleString()}
+                  </h5>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  {financialReport.capex.items.map((item, idx) => (
+                    <div key={idx} className="flex justify-between py-1 border-b border-nexus-border/50 text-[11px]">
+                      <span className="text-nexus-secondary">{item.category}</span>
+                      <strong className="text-nexus-primary">${Number(item.amount).toLocaleString()}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <div className="flex justify-between items-center">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                    <DollarSign size={13} className="text-nexus-accent" />
+                    Annual OPEX: ${Number(financialReport.opex.total_annual_opex).toLocaleString()} (${Number(financialReport.opex.total_monthly_opex).toLocaleString()}/mo)
+                  </h5>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  {financialReport.opex.items.map((item, idx) => (
+                    <div key={idx} className="flex justify-between py-1 border-b border-nexus-border/50 text-[11px]">
+                      <span className="text-nexus-secondary">{item.category}</span>
+                      <strong className="text-nexus-primary">${Number(item.annual_amount).toLocaleString()}/yr</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Revenue Scenarios & Break-Even Analysis */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <BarChart3 size={13} className="text-nexus-accent" />
+                  Revenue Projections (3 Scenarios)
+                </h5>
+                <div className="space-y-2">
+                  {Object.entries(financialReport.revenue_scenarios).map(([name, s]) => (
+                    <div key={name} className="p-2.5 bg-nexus-bg rounded border border-nexus-border flex justify-between items-center">
+                      <div>
+                        <span className="text-[10px] font-bold text-nexus-secondary uppercase block">{s.scenario_name}</span>
+                        <span className="text-xs font-semibold text-nexus-primary">{s.monthly_units_or_subscribers} units/mo</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs font-bold text-nexus-primary">${Number(s.annual_revenue).toLocaleString()}/yr</span>
+                        <span className="text-[10px] text-nexus-secondary block">GP: ${Number(s.annual_gross_profit).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Activity size={13} className="text-nexus-accent" />
+                  Break-Even & Sensitivity
+                </h5>
+                <div className="p-3 bg-nexus-bg rounded border border-nexus-border space-y-1.5">
+                  <span className="text-[11px] font-bold text-nexus-primary block">Break-Even Point</span>
+                  <p className="text-xs text-nexus-secondary">
+                    Requires <strong>{financialReport.break_even.break_even_units_monthly} units/month</strong> (${Number(financialReport.break_even.break_even_revenue_monthly || 0).toLocaleString()} revenue) at a contribution margin ratio of {(financialReport.break_even.contribution_margin_ratio * 100).toFixed(1)}%.
+                  </p>
+                </div>
+                {financialReport.monte_carlo && (
+                  <div className="p-3 bg-nexus-bg rounded border border-nexus-border space-y-1">
+                    <span className="text-[11px] font-bold text-nexus-primary block">Monte Carlo Simulation ({financialReport.monte_carlo.simulation_runs} runs)</span>
+                    <div className="flex justify-between text-[11px] pt-1">
+                      <span>P10: <strong>${Number(financialReport.monte_carlo.p10_npv).toLocaleString()}</strong></span>
+                      <span>P50: <strong>${Number(financialReport.monte_carlo.p50_npv).toLocaleString()}</strong></span>
+                      <span>P90: <strong>${Number(financialReport.monte_carlo.p90_npv).toLocaleString()}</strong></span>
+                    </div>
+                    <p className="text-[10px] text-nexus-secondary pt-0.5">Loss Probability: {(financialReport.monte_carlo.probability_of_loss * 100).toFixed(1)}%</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-nexus-bg border border-dashed border-nexus-border rounded">
+            <p className="text-xs text-nexus-secondary">Agent 3 has not generated a Financial Feasibility Report for this venture yet.</p>
+            <p className="text-[11px] text-nexus-secondary mt-1">Click "Execute Financial Agent" above to run deterministic cash flow, break-even, and DCF return modeling.</p>
           </div>
         )}
       </div>
