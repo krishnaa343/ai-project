@@ -29,6 +29,13 @@ export default function InvestigationDetailPage() {
   const [operationalReport, setOperationalReport] = useState(null);
   const [runningAgent4, setRunningAgent4] = useState(false);
 
+  // Orchestrator State
+  const [orchestratorReport, setOrchestratorReport] = useState(null);
+  const [runningOrchestration, setRunningOrchestration] = useState(false);
+  const [orchestrationStatus, setOrchestrationStatus] = useState(null);
+  const [orchestrationMessages, setOrchestrationMessages] = useState([]);
+  const [orchestrationConflicts, setOrchestrationConflicts] = useState([]);
+
   const fetchDetails = () => {
     api.get(`/investigations/${id}`)
       .then((res) => setData(res.data))
@@ -67,6 +74,18 @@ export default function InvestigationDetailPage() {
       .then((res) => {
         if (res.data.has_generated_report) {
           api.get(`/investigations/${id}/agents/operational/report`).then((rep) => setOperationalReport(rep.data));
+        }
+      })
+      .catch(() => {});
+
+    // Orchestration status & report check
+    api.get(`/investigations/${id}/orchestrate/status`)
+      .then((res) => {
+        setOrchestrationStatus(res.data);
+        if (res.data.has_completed) {
+          api.get(`/investigations/${id}/orchestrate/report`).then((rep) => setOrchestratorReport(rep.data));
+          api.get(`/investigations/${id}/orchestrate/messages`).then((rep) => setOrchestrationMessages(rep.data));
+          api.get(`/investigations/${id}/orchestrate/conflicts`).then((rep) => setOrchestrationConflicts(rep.data));
         }
       })
       .catch(() => {});
@@ -128,6 +147,19 @@ export default function InvestigationDetailPage() {
     }
   };
 
+  const handleRunOrchestration = async () => {
+    setRunningOrchestration(true);
+    try {
+      const res = await api.post(`/investigations/${id}/orchestrate/run`);
+      setOrchestratorReport(res.data);
+      fetchDetails();
+    } catch (err) {
+      alert("Error during LangGraph multi-agent orchestration: " + err.message);
+    } finally {
+      setRunningOrchestration(false);
+    }
+  };
+
   if (loading) return <div className="p-8 text-center text-sm text-nexus-secondary">Loading details...</div>;
   if (error || !data) {
     return (
@@ -177,6 +209,167 @@ export default function InvestigationDetailPage() {
             {business_input.expected_scale} • {business_input.business_category}
           </p>
         </div>
+      </div>
+
+      {/* LANGGRAPH MULTI-AGENT SYNTHESIS & ORCHESTRATION PANEL */}
+      <div className="bg-white border-2 border-nexus-accent/40 rounded p-6 space-y-6 shadow-sm">
+        <div className="flex items-center justify-between border-b border-nexus-border pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded bg-nexus-primary text-nexus-accent flex items-center justify-center font-bold text-sm tracking-wider">
+              LG
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-nexus-primary uppercase tracking-wide">
+                NEXUS LangGraph Multi-Agent Orchestrator
+              </h2>
+              <p className="text-xs text-nexus-secondary">
+                State Synthesis, Conflict Resolution & Integrated Business Feasibility Verdict
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleRunOrchestration}
+            disabled={runningOrchestration}
+            className="inline-flex items-center gap-2 bg-nexus-primary text-nexus-accent border border-nexus-accent/50 text-xs font-bold px-5 py-2.5 rounded hover:bg-black transition-all disabled:opacity-50 shadow-sm"
+          >
+            <Cpu size={14} />
+            {runningOrchestration ? "Running LangGraph Workflow..." : orchestratorReport ? "Re-run Multi-Agent Workflow" : "Launch LangGraph Orchestration"}
+          </button>
+        </div>
+
+        {orchestratorReport ? (
+          <div className="space-y-6">
+            {/* Top Verdict & Recommendation Banner */}
+            <div className="p-5 bg-nexus-bg border border-nexus-border rounded space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-bold uppercase tracking-wider text-nexus-secondary">
+                  Consolidated Strategic Recommendation
+                </span>
+                <span className={`text-xs px-3 py-1 rounded font-bold uppercase tracking-wider ${
+                  orchestratorReport.recommendation === "PROCEED" 
+                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                    : orchestratorReport.recommendation === "PROCEED_WITH_CONDITIONS"
+                    ? "bg-amber-100 text-amber-800 border border-amber-300"
+                    : "bg-red-100 text-red-800 border border-red-300"
+                }`}>
+                  {orchestratorReport.recommendation}
+                </span>
+              </div>
+              <p className="text-sm font-medium text-nexus-primary leading-relaxed">
+                {orchestratorReport.executive_summary}
+              </p>
+              <div className="text-xs text-nexus-secondary pt-2 border-t border-nexus-border/50">
+                <strong>Strategic Rationale:</strong> {orchestratorReport.recommendation_rationale}
+              </div>
+            </div>
+
+            {/* Specialist Coverage Dashboard */}
+            <div className="grid grid-cols-4 gap-3">
+              <div className="p-3 bg-white border border-nexus-border rounded text-xs">
+                <span className="text-[10px] font-bold text-nexus-secondary uppercase block">Market Demand (A1)</span>
+                <strong className="text-sm text-nexus-primary block mt-1">
+                  ${Number(orchestratorReport.market_feasibility_summary?.som || 0).toLocaleString()}
+                </strong>
+                <span className="text-[10px] text-emerald-600 font-medium">Serviceable SOM</span>
+              </div>
+              <div className="p-3 bg-white border border-nexus-border rounded text-xs">
+                <span className="text-[10px] font-bold text-nexus-secondary uppercase block">Competition (A2)</span>
+                <strong className="text-sm text-nexus-primary block mt-1">
+                  {orchestratorReport.competitive_feasibility_summary?.threat_level || "MODERATE"}
+                </strong>
+                <span className="text-[10px] text-nexus-secondary font-medium">
+                  {orchestratorReport.competitive_feasibility_summary?.competitor_count || 0} competitors profiled
+                </span>
+              </div>
+              <div className="p-3 bg-white border border-nexus-border rounded text-xs">
+                <span className="text-[10px] font-bold text-nexus-secondary uppercase block">Financial Feasibility (A3)</span>
+                <strong className="text-sm text-nexus-primary block mt-1">
+                  ${Number(orchestratorReport.financial_feasibility_summary?.npv || 0).toLocaleString()}
+                </strong>
+                <span className="text-[10px] text-emerald-600 font-medium">3-Year DCF NPV</span>
+              </div>
+              <div className="p-3 bg-white border border-nexus-border rounded text-xs">
+                <span className="text-[10px] font-bold text-nexus-secondary uppercase block">Operations & Permits (A4)</span>
+                <strong className="text-sm text-nexus-primary block mt-1">
+                  {orchestratorReport.operational_feasibility_summary?.operational_verdict || "FEASIBLE"}
+                </strong>
+                <span className="text-[10px] text-nexus-secondary font-medium">
+                  {orchestratorReport.operational_feasibility_summary?.statutory_requirements_count || 0} approvals mapped
+                </span>
+              </div>
+            </div>
+
+            {/* Cross-Agent Synergies and Conflicts */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <CheckCircle2 size={13} className="text-emerald-600" />
+                  Validated Cross-Agent Synergies
+                </h4>
+                <ul className="text-xs text-nexus-secondary space-y-1.5 list-disc pl-4">
+                  {orchestratorReport.shared_synergies.map((s, idx) => (
+                    <li key={idx}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <AlertCircle size={13} className="text-amber-600" />
+                  Identified Cross-Agent Discrepancies ({orchestratorReport.unresolved_conflicts.length})
+                </h4>
+                {orchestratorReport.unresolved_conflicts.length === 0 ? (
+                  <p className="text-xs text-emerald-600">Zero critical conflicts detected. Specialist assumptions align.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {orchestratorReport.unresolved_conflicts.map((c, idx) => (
+                      <div key={idx} className="p-2 bg-nexus-bg border border-nexus-border rounded text-xs">
+                        <div className="flex justify-between items-center">
+                          <strong className="text-[11px] text-nexus-primary">{c.conflict_type}</strong>
+                          <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">{c.severity}</span>
+                        </div>
+                        <p className="text-[10px] text-nexus-secondary mt-1">{c.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Inter-Agent Message Log */}
+            {orchestrationMessages.length > 0 && (
+              <div className="p-4 bg-white border border-nexus-border rounded space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-nexus-primary flex items-center gap-1.5">
+                  <Activity size={13} className="text-nexus-accent" />
+                  Inter-Agent Communication & Challenge Log ({orchestrationMessages.length} Messages)
+                </h4>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {orchestrationMessages.map((msg, i) => (
+                    <div key={i} className="p-2 bg-nexus-bg rounded border border-nexus-border flex justify-between items-center text-xs">
+                      <div>
+                        <span className="font-semibold text-nexus-primary">[{msg.sender_agent_id}] → [{msg.recipient_agent_id}]: </span>
+                        <span className="text-nexus-secondary">{msg.subject}</span>
+                      </div>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-white border border-nexus-border text-nexus-secondary font-mono">
+                        {msg.message_type}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="p-6 text-center bg-nexus-bg border border-dashed border-nexus-border rounded space-y-2">
+            <p className="text-xs text-nexus-secondary">
+              LangGraph Multi-Agent Orchestration has not been executed for this opportunity yet.
+            </p>
+            <p className="text-[11px] text-nexus-secondary">
+              Click "Launch LangGraph Orchestration" above to dispatch all four specialist agents simultaneously, resolve cross-agent assumption discrepancies, and synthesize an integrated business decision report.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Concept Description */}
