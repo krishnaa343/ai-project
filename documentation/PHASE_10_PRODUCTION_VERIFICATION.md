@@ -73,7 +73,7 @@ flowchart TD
 3. **Database & Role Provisioning**:
    - Superuser role: `nexus_user` with password authentication.
    - Primary database: `nexus_db` owned by `nexus_user`.
-   - Dedicated connection URL: `postgresql+psycopg://nexus_user:nexus_password@localhost:5432/nexus_db`.
+   - Dedicated connection URL: `postgresql+psycopg://nexus_user:********@127.0.0.1:5432/nexus_db` (Password protected via SCRAM-SHA-256).
 4. **Daemon Lifecycle**: Runs as a background service listening on `127.0.0.1:5432`.
 5. **Connectivity Verification**: Successfully probed via `psql` CLI and Python `psycopg.connect`.
 

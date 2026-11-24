@@ -22,7 +22,7 @@ ZIP_PATH = TOOLS_DIR / "postgresql-16.3-1-windows-x64-binaries.zip"
 DOWNLOAD_URL = "https://get.enterprisedb.com/postgresql/postgresql-16.3-1-windows-x64-binaries.zip"
 
 DB_USER = "nexus_user"
-DB_PASS = "nexus_password"
+DB_PASS = os.environ.get("POSTGRES_PASSWORD", "")
 DB_NAME = "nexus_db"
 DB_PORT = 5432
 
@@ -167,6 +167,6 @@ if __name__ == "__main__":
     success = verify_connection()
     if success:
         print("\n=== POSTGRESQL SETUP COMPLETE ===")
-        print(f"DATABASE_URL=postgresql+psycopg://{DB_USER}:{DB_PASS}@localhost:{DB_PORT}/{DB_NAME}")
+        print(f"DATABASE_URL=postgresql+psycopg://{DB_USER}:********@localhost:{DB_PORT}/{DB_NAME}")
     else:
         sys.exit(1)

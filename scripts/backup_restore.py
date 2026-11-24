@@ -19,10 +19,25 @@ PSQL = TOOLS_BIN / "psql.exe"
 CREATEDB = TOOLS_BIN / "createdb.exe"
 DROPDB = TOOLS_BIN / "dropdb.exe"
 
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
+
+from backend.app.core.config import settings
+
 DB_HOST = "127.0.0.1"
 DB_PORT = "5432"
 DB_USER = "nexus_user"
-DB_PASS = "nexus_password"
+DB_PASS = os.environ.get("POSTGRES_PASSWORD", "")
+
+if not DB_PASS and settings.DATABASE_URL:
+    try:
+        user_pass = settings.DATABASE_URL.split("@")[0].split("://")[-1].split(":")
+        if len(user_pass) >= 2:
+            DB_USER = user_pass[0]
+            DB_PASS = user_pass[1]
+    except Exception:
+        pass
+
 SOURCE_DB = "nexus_db"
 RESTORE_TEST_DB = "nexus_db_restore_test"
 BACKUP_FILE = BACKUP_DIR / "nexus_backup_phase10.dump"
@@ -61,11 +76,11 @@ def prepare_restore_test_db():
 
     print(f"\n[2/4] Preparing isolated restore database '{RESTORE_TEST_DB}'...")
     # Drop previous test db if exists
-    subprocess.run([str(DROPDB), "-h", DB_HOST, "-p", DB_PORT, "-U", "postgres", "--if-exists", RESTORE_TEST_DB],
+    subprocess.run([str(DROPDB), "-h", DB_HOST, "-p", DB_PORT, "-U", DB_USER, "--if-exists", RESTORE_TEST_DB],
                    capture_output=True, text=True, env=env)
 
     # Create fresh test db
-    create_res = subprocess.run([str(CREATEDB), "-h", DB_HOST, "-p", DB_PORT, "-U", "postgres", "-O", DB_USER, RESTORE_TEST_DB],
+    create_res = subprocess.run([str(CREATEDB), "-h", DB_HOST, "-p", DB_PORT, "-U", DB_USER, "-O", DB_USER, RESTORE_TEST_DB],
                                 capture_output=True, text=True, env=env)
     if create_res.returncode != 0:
         print(f"[ERROR] Failed to create test restore db:\n{create_res.stderr}")
@@ -144,7 +159,7 @@ def verify_restored_records():
     # Clean up test database
     env = os.environ.copy()
     env["PGPASSWORD"] = DB_PASS
-    subprocess.run([str(DROPDB), "-h", DB_HOST, "-p", DB_PORT, "-U", "postgres", "--if-exists", RESTORE_TEST_DB],
+    subprocess.run([str(DROPDB), "-h", DB_HOST, "-p", DB_PORT, "-U", DB_USER, "--if-exists", RESTORE_TEST_DB],
                    capture_output=True, text=True, env=env)
     print(f"\n[OK] Cleaned up temporary test database '{RESTORE_TEST_DB}'.")
 

@@ -10,10 +10,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-nexus_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Error: POSTGRES_PASSWORD environment variable must be set}
       POSTGRES_DB: ${POSTGRES_DB:-nexus_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - nexus_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -43,7 +43,7 @@ services:
       BACKEND_HOST: "0.0.0.0"
       BACKEND_PORT: 8000
       FRONTEND_URL: "http://localhost"
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexus_user}:${POSTGRES_PASSWORD:-nexus_password}@postgres:5432/${POSTGRES_DB:-nexus_db}
+      DATABASE_URL: ${DATABASE_URL:?Error: DATABASE_URL must be provided in environment}
       DATABASE_POOL_SIZE: 15
       DATABASE_MAX_OVERFLOW: 25
       DATABASE_POOL_TIMEOUT: 30
@@ -52,7 +52,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       SEARCH_PROVIDER: ${SEARCH_PROVIDER:-mock}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
-      SECRET_KEY: ${SECRET_KEY:-nexus_production_hardening_secret_key_verified_phase_10_safe}
+      SECRET_KEY: ${SECRET_KEY:?Error: SECRET_KEY must be provided in environment}
     ports:
       - "8000:8000"
     healthcheck:

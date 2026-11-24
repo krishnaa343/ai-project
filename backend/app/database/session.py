@@ -59,8 +59,9 @@ def check_database_connection() -> dict:
             }
     except Exception as e:
         logger.warning(f"Database connection check failed: {e}")
+        # Sanitize details to prevent exposing connection credentials or internal system paths
         return {
             "configured": True,
             "connected": False,
-            "details": str(e)
+            "details": "Connection failed (server unreachable or authentication error)"
         }
