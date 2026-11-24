@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends, status, Response
 from typing import List, Dict, Any, Optional
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 import json
@@ -26,18 +27,50 @@ def _get_or_create_report(investigation_id: str, db: Session) -> Dict[str, Any]:
     if investigation_id in _REPORT_CACHE:
         return _REPORT_CACHE[investigation_id]
 
-    stmt = select(GeneratedReport).where(GeneratedReport.investigation_id == investigation_id)
-    rep_record = db.scalar(stmt)
-    if rep_record and rep_record.report_data:
-        _REPORT_CACHE[investigation_id] = rep_record.report_data
-        return rep_record.report_data
-
     # Check orchestrator routes active state
     from backend.app.api.routes.orchestrator_routes import _ACTIVE_WORKFLOW_STATES
     if investigation_id in _ACTIVE_WORKFLOW_STATES and _ACTIVE_WORKFLOW_STATES[investigation_id].get("final_report"):
         rep = _ACTIVE_WORKFLOW_STATES[investigation_id]["final_report"]
         _REPORT_CACHE[investigation_id] = rep
         return rep
+
+    # Check LangGraph checkpointer
+    try:
+        from orchestrator.graph import nexus_graph
+        cp_state = nexus_graph.get_state({"configurable": {"thread_id": investigation_id}})
+        if cp_state and cp_state.values and cp_state.values.get("final_report"):
+            rep = cp_state.values["final_report"]
+            _REPORT_CACHE[investigation_id] = rep
+            return rep
+    except Exception as e:
+        logger.debug(f"Checkpointer state lookup failed for {investigation_id}: {e}")
+
+    # Check database GeneratedReport record and on-disk files
+    stmt = select(GeneratedReport).where(GeneratedReport.investigation_id == investigation_id)
+    rep_record = db.scalar(stmt)
+    if rep_record and rep_record.file_path:
+        from pathlib import Path
+        p = Path(rep_record.file_path)
+        if p.exists() and p.suffix.lower() == ".json":
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    rep = json.load(f)
+                    _REPORT_CACHE[investigation_id] = rep
+                    return rep
+            except Exception as e:
+                logger.warning(f"Failed to read report JSON from {p}: {e}")
+
+    # Check default reports directory
+    from pathlib import Path
+    fallback_p = Path("reports") / f"report_{investigation_id}.json"
+    if fallback_p.exists():
+        try:
+            with open(fallback_p, "r", encoding="utf-8") as f:
+                rep = json.load(f)
+                _REPORT_CACHE[investigation_id] = rep
+                return rep
+        except Exception as e:
+            logger.warning(f"Failed to read report JSON from {fallback_p}: {e}")
 
     raise HTTPException(status_code=404, detail="No synthesized report found. Execute LangGraph orchestration first.")
 
@@ -58,6 +91,8 @@ async def generate_and_persist_report(
     db: Session = Depends(get_db)
 ):
     """Persists generated report metadata to database."""
+    from pathlib import Path
+
     stmt = select(Investigation).where(Investigation.id == investigation_id)
     inv = db.scalar(stmt)
     if not inv:
@@ -65,25 +100,41 @@ async def generate_and_persist_report(
 
     rep_data = _get_or_create_report(investigation_id, db)
 
-    report_id = str(uuid.uuid4())
-    rep_model = GeneratedReport(
-        id=report_id,
-        investigation_id=investigation_id,
-        report_title=f"Feasibility Assessment: {inv.business_name}",
-        report_type="INTEGRATED_FEASIBILITY",
-        executive_summary=rep_data.get("executive_summary", "")[:500],
-        overall_score=rep_data.get("confidence_score", 0.88),
-        recommendation=rep_data.get("recommendation", "PROCEED_WITH_CONDITIONS"),
-        report_data=rep_data
-    )
-    db.add(rep_model)
+    reports_dir = Path("reports")
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    json_path = reports_dir / f"report_{investigation_id}.json"
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(rep_data, f, indent=2, default=str)
+
+    # Check if a report already exists for this investigation
+    existing_rep = db.scalar(select(GeneratedReport).where(GeneratedReport.investigation_id == investigation_id))
+    if existing_rep:
+        existing_rep.file_path = str(json_path)
+        existing_rep.report_status = "GENERATED"
+        existing_rep.generated_at = datetime.now(timezone.utc)
+        report_id = existing_rep.id
+        title = existing_rep.report_title
+    else:
+        report_id = str(uuid.uuid4())
+        title = f"Feasibility Assessment: {inv.business_name}"
+        rep_model = GeneratedReport(
+            id=report_id,
+            investigation_id=investigation_id,
+            report_title=title,
+            report_type="INTEGRATED_FEASIBILITY",
+            file_path=str(json_path),
+            report_status="GENERATED",
+            generated_at=datetime.now(timezone.utc)
+        )
+        db.add(rep_model)
+
     db.commit()
 
     return {
         "report_id": report_id,
         "investigation_id": investigation_id,
         "status": "GENERATED",
-        "title": rep_model.report_title
+        "title": title
     }
 
 

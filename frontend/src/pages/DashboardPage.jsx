@@ -6,6 +6,8 @@ import api from '../services/api';
 export default function DashboardPage() {
   const [investigations, setInvestigations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [aiStatus, setAiStatus] = useState(null);
+  const [researchStatus, setResearchStatus] = useState(null);
 
   useEffect(() => {
     api.get('/investigations')
@@ -16,6 +18,14 @@ export default function DashboardPage() {
         console.error("Could not fetch investigations", err);
       })
       .finally(() => setLoading(false));
+
+    api.get('/ai/status')
+      .then((res) => setAiStatus(res.data))
+      .catch(() => {});
+
+    api.get('/research/status')
+      .then((res) => setResearchStatus(res.data))
+      .catch(() => {});
   }, []);
 
   return (
@@ -55,8 +65,13 @@ export default function DashboardPage() {
         </div>
 
         <div className="bg-nexus-card border border-nexus-border p-5 rounded">
-          <span className="text-xs text-nexus-secondary uppercase tracking-wider font-semibold">Execution Mode</span>
-          <p className="text-2xl font-bold text-nexus-accent mt-2">Deterministic Mock</p>
+          <span className="text-xs text-nexus-secondary uppercase tracking-wider font-semibold">AI Infrastructure</span>
+          <p className="text-2xl font-bold text-nexus-accent mt-2">
+            {aiStatus ? (aiStatus.is_mock ? 'Mock Engine' : aiStatus.configured_provider.toUpperCase()) : 'Active'}
+          </p>
+          <span className="text-[10px] text-nexus-secondary mt-0.5 block">
+            Search: {researchStatus ? (researchStatus.is_mock ? 'Deterministic' : 'Tavily Live') : 'Ready'}
+          </span>
         </div>
       </div>
 

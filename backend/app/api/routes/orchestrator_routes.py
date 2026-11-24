@@ -1,12 +1,16 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from typing import List, Dict, Any, Optional
+from datetime import datetime, timezone
+from pathlib import Path
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+import json
 import uuid
 
 from backend.app.database.dependencies import get_db
 from backend.app.models.investigation import Investigation
 from backend.app.models.agent_execution import AgentExecution
+from backend.app.models.generated_report import GeneratedReport
 from shared.schemas import BusinessInput, BusinessScale, AgentFinding
 from orchestrator.graph import nexus_graph, set_graph_db_session
 from orchestrator.schemas import (
@@ -20,6 +24,42 @@ router = APIRouter(prefix="/investigations/{investigation_id}/orchestrate", tags
 
 # In-memory storage for active run results and checkpointed states
 _ACTIVE_WORKFLOW_STATES: Dict[str, Dict[str, Any]] = {}
+
+
+async def _ensure_workflow_state(investigation_id: str) -> Optional[Dict[str, Any]]:
+    """Recovers workflow state from memory, PostgreSQL LangGraph checkpointer, or persisted reports."""
+    if investigation_id in _ACTIVE_WORKFLOW_STATES:
+        return _ACTIVE_WORKFLOW_STATES[investigation_id]
+
+    try:
+        cp_state = await nexus_graph.aget_state({"configurable": {"thread_id": investigation_id}})
+        if cp_state and cp_state.values and cp_state.values.get("final_report"):
+            _ACTIVE_WORKFLOW_STATES[investigation_id] = cp_state.values
+            return cp_state.values
+    except Exception as e:
+        logger.debug(f"LangGraph checkpointer state lookup failed for {investigation_id}: {e}")
+
+    # Fallback to persisted report JSON
+    json_path = Path("reports") / f"report_{investigation_id}.json"
+    if json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                rep = json.load(f)
+                recovered = {
+                    "investigation_id": investigation_id,
+                    "workflow_status": WorkflowStatus.COMPLETED.value,
+                    "current_stage": "synthesis_complete",
+                    "final_report": rep,
+                    "detected_conflicts": rep.get("unresolved_conflicts", []),
+                    "messages": [],
+                    "quality_score": rep.get("confidence_score", 0.88),
+                }
+                _ACTIVE_WORKFLOW_STATES[investigation_id] = recovered
+                return recovered
+        except Exception as e:
+            logger.debug(f"Report disk lookup failed for {investigation_id}: {e}")
+
+    return None
 
 
 def _get_business_input_dict(inv: Investigation) -> Dict[str, Any]:
@@ -86,6 +126,43 @@ async def run_orchestration(
         if not final_state.get("final_report"):
             raise HTTPException(status_code=500, detail="Orchestration completed without final report.")
 
+        # Update Investigation status in PostgreSQL
+        inv.investigation_status = "COMPLETED"
+        inv.updated_at = datetime.now(timezone.utc)
+
+        # Update all agent execution tracking records to COMPLETED
+        for exec_item in inv.agent_executions:
+            exec_item.execution_status = "COMPLETED"
+            exec_item.current_task = "Specialist analysis and multi-agent synthesis completed"
+            exec_item.completed_at = datetime.now(timezone.utc)
+
+        # Save synthesized report to disk
+        reports_dir = Path("reports")
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        json_path = reports_dir / f"report_{investigation_id}.json"
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(final_state["final_report"], f, indent=2, default=str)
+
+        # Persist GeneratedReport model
+        existing_rep = db.scalar(select(GeneratedReport).where(GeneratedReport.investigation_id == investigation_id))
+        if existing_rep:
+            existing_rep.file_path = str(json_path)
+            existing_rep.report_status = "GENERATED"
+            existing_rep.generated_at = datetime.now(timezone.utc)
+        else:
+            gen_rep = GeneratedReport(
+                id=str(uuid.uuid4()),
+                investigation_id=investigation_id,
+                report_type="INTEGRATED_FEASIBILITY",
+                report_title=f"Feasibility Assessment: {inv.business_name}",
+                file_path=str(json_path),
+                report_status="GENERATED",
+                generated_at=datetime.now(timezone.utc)
+            )
+            db.add(gen_rep)
+
+        db.commit()
+
         return IntegratedBusinessFeasibilityReport(**final_state["final_report"])
 
     except Exception as e:
@@ -96,7 +173,8 @@ async def run_orchestration(
 @router.get("/status", response_model=Dict[str, Any])
 async def get_orchestration_status(investigation_id: str):
     """Returns the current workflow execution status and progress."""
-    if investigation_id not in _ACTIVE_WORKFLOW_STATES:
+    st = await _ensure_workflow_state(investigation_id)
+    if not st:
         return {
             "investigation_id": investigation_id,
             "workflow_status": WorkflowStatus.INITIALIZING.value,
@@ -104,7 +182,6 @@ async def get_orchestration_status(investigation_id: str):
             "current_stage": "not_started"
         }
 
-    st = _ACTIVE_WORKFLOW_STATES[investigation_id]
     return {
         "investigation_id": investigation_id,
         "workflow_id": st.get("workflow_id"),
@@ -120,45 +197,49 @@ async def get_orchestration_status(investigation_id: str):
 @router.get("/state", response_model=Dict[str, Any])
 async def get_orchestration_state(investigation_id: str):
     """Returns full checkpointed workflow state."""
-    if investigation_id not in _ACTIVE_WORKFLOW_STATES:
+    st = await _ensure_workflow_state(investigation_id)
+    if not st:
         raise HTTPException(status_code=404, detail="No orchestration workflow run found for this investigation")
     
-    st = dict(_ACTIVE_WORKFLOW_STATES[investigation_id])
+    st_dict = dict(st)
     # Remove large non-serializable objects if any
-    st.pop("reports", None)
-    return st
+    st_dict.pop("reports", None)
+    return st_dict
 
 
 @router.get("/messages", response_model=List[Dict[str, Any]])
 async def get_orchestration_messages(investigation_id: str):
     """Returns inter-agent collaboration messages exchanged during workflow."""
-    if investigation_id not in _ACTIVE_WORKFLOW_STATES:
+    st = await _ensure_workflow_state(investigation_id)
+    if not st:
         return []
-    return _ACTIVE_WORKFLOW_STATES[investigation_id].get("messages", [])
+    return st.get("messages", [])
 
 
 @router.get("/conflicts", response_model=List[Dict[str, Any]])
 async def get_orchestration_conflicts(investigation_id: str):
     """Returns detected cross-agent assumption and factual conflicts."""
-    if investigation_id not in _ACTIVE_WORKFLOW_STATES:
+    st = await _ensure_workflow_state(investigation_id)
+    if not st:
         return []
-    return _ACTIVE_WORKFLOW_STATES[investigation_id].get("detected_conflicts", [])
+    return st.get("detected_conflicts", [])
 
 
 @router.get("/report", response_model=IntegratedBusinessFeasibilityReport)
 async def get_orchestration_report(investigation_id: str):
     """Returns the final integrated business feasibility report."""
-    if investigation_id not in _ACTIVE_WORKFLOW_STATES or not _ACTIVE_WORKFLOW_STATES[investigation_id].get("final_report"):
+    st = await _ensure_workflow_state(investigation_id)
+    if not st or not st.get("final_report"):
         raise HTTPException(status_code=404, detail="No synthesized report generated yet for this investigation")
-    return IntegratedBusinessFeasibilityReport(**_ACTIVE_WORKFLOW_STATES[investigation_id]["final_report"])
+    return IntegratedBusinessFeasibilityReport(**st["final_report"])
 
 
 @router.get("/timeline", response_model=List[Dict[str, Any]])
 async def get_orchestration_timeline(investigation_id: str):
     """Returns timeline of executed LangGraph nodes and execution stages."""
-    if investigation_id not in _ACTIVE_WORKFLOW_STATES:
+    st = await _ensure_workflow_state(investigation_id)
+    if not st:
         return []
-    st = _ACTIVE_WORKFLOW_STATES[investigation_id]
     return [
         {"node": "initialize", "status": "COMPLETED", "stage": "Input validation & setup"},
         {"node": "parallel_specialists", "status": "COMPLETED", "stage": "Executed Agents 1, 2, 3, 4"},

@@ -3,7 +3,8 @@ import { useParams, Link } from 'react-router-dom';
 import { 
   ArrowLeft, Play, Cpu, CheckCircle2, AlertCircle, TrendingUp, Users, Compass, 
   DollarSign, ExternalLink, ShieldAlert, Award, Crosshair, Target, BarChart3,
-  Calculator, PieChart, Activity, Building, Truck, Briefcase, FileCheck, MapPin
+  Calculator, PieChart, Activity, Building, Truck, Briefcase, FileCheck, MapPin,
+  Download, FileText, Table
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -173,31 +174,47 @@ export default function InvestigationDetailPage() {
 
   const { business_input } = data;
 
+  const apiBase = api.defaults.baseURL || 'http://127.0.0.1:8000/api/v1';
+
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12">
       <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-nexus-secondary hover:text-nexus-primary">
         <ArrowLeft size={14} /> Back to Dashboard
       </Link>
 
-      <div className="flex items-center justify-between border-b border-nexus-border pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-nexus-border pb-4 gap-4">
         <div>
           <span className="text-xs uppercase tracking-wider font-semibold text-nexus-secondary">
             Investigation Reference: {data.investigation_reference || data.investigation_id.slice(0, 8)}
           </span>
           <h1 className="text-2xl font-bold text-nexus-primary tracking-tight mt-1">{business_input.idea_name}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/reports/download/pdf`, '_blank')}
+            onClick={() => window.open(`${apiBase}/investigations/${id}/reports/download/pdf`, '_blank')}
             className="inline-flex items-center gap-1.5 bg-nexus-primary text-white text-xs font-semibold px-3 py-1.5 rounded hover:bg-black transition-colors"
           >
             <Download size={13} /> Export PDF
           </button>
           <button
-            onClick={() => window.open(`http://127.0.0.1:8000/api/v1/investigations/${id}/reports/export/json`, '_blank')}
+            onClick={() => window.open(`${apiBase}/investigations/${id}/reports/export/json`, '_blank')}
             className="inline-flex items-center gap-1.5 bg-white border border-nexus-border text-nexus-primary text-xs font-semibold px-3 py-1.5 rounded hover:bg-nexus-bg transition-colors"
           >
             <FileText size={13} /> JSON
+          </button>
+          <button
+            onClick={() => window.open(`${apiBase}/investigations/${id}/exports/financial.csv`, '_blank')}
+            className="inline-flex items-center gap-1 bg-white border border-nexus-border text-nexus-primary text-xs font-semibold px-2 py-1.5 rounded hover:bg-nexus-bg transition-colors"
+            title="Export Financial Feasibility CSV"
+          >
+            <Table size={12} /> Financial CSV
+          </button>
+          <button
+            onClick={() => window.open(`${apiBase}/investigations/${id}/exports/risks.csv`, '_blank')}
+            className="inline-flex items-center gap-1 bg-white border border-nexus-border text-nexus-primary text-xs font-semibold px-2 py-1.5 rounded hover:bg-nexus-bg transition-colors"
+            title="Export Consolidated Risk Register CSV"
+          >
+            <Table size={12} /> Risks CSV
           </button>
           <span className="text-xs px-3 py-1 rounded bg-[#EAEAEA] text-nexus-primary font-semibold uppercase tracking-wider">
             {data.status}
