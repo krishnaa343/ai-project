@@ -71,3 +71,12 @@ reports/generated/*
 .coverage
 htmlcov/
 .pytest_cache/
+
+# Local Tools & Database Binaries
+tools/
+backups/
+*.dump
+
+# Generated Report Exports
+reports/
+!reports/.gitkeep

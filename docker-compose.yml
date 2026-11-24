@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. PostgreSQL 16 Database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: nexus_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexus_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nexus_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - nexus_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus_user -d nexus_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nexus_network
+
+  # ---------------------------------------------------------------------------
+  # 2. NEXUS FastAPI Backend
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nexus_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: NEXUS
+      APP_ENV: production
+      APP_DEBUG: "false"
+      BACKEND_HOST: "0.0.0.0"
+      BACKEND_PORT: 8000
+      FRONTEND_URL: "http://localhost"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexus_user}:${POSTGRES_PASSWORD:-nexus_password}@postgres:5432/${POSTGRES_DB:-nexus_db}
+      DATABASE_POOL_SIZE: 15
+      DATABASE_MAX_OVERFLOW: 25
+      DATABASE_POOL_TIMEOUT: 30
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SEARCH_PROVIDER: ${SEARCH_PROVIDER:-mock}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      SECRET_KEY: ${SECRET_KEY:-nexus_production_hardening_secret_key_verified_phase_10_safe}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nexus_network
+
+  # ---------------------------------------------------------------------------
+  # 3. NEXUS React Frontend (Nginx SPA + Reverse Proxy)
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nexus_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - nexus_network
+
+volumes:
+  nexus_pgdata:
+    name: nexus_pgdata
+
+networks:
+  nexus_network:
+    name: nexus_network
+    driver: bridge

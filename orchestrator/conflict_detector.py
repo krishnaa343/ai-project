@@ -157,15 +157,28 @@ class ConflictDetectionEngine:
         # -------------------------------------------------------------
         if op_rep and fin_rep:
             try:
-                # Check for critical regulatory timeline > 8 weeks
                 has_long_lead_permit = False
                 permit_name = ""
+                reg_items = []
                 if hasattr(op_rep, "regulatory_compliance"):
-                    for req in op_rep.regulatory_compliance:
-                        if "week" in (req.estimated_processing_time or "").lower():
-                            has_long_lead_permit = True
-                            permit_name = req.requirement_name
-                            break
+                    reg_items = op_rep.regulatory_compliance
+                elif isinstance(op_rep, dict) and "regulatory_compliance" in op_rep:
+                    reg_items = op_rep["regulatory_compliance"]
+
+                for req in reg_items:
+                    ptime = ""
+                    pname = ""
+                    if hasattr(req, "estimated_processing_time"):
+                        ptime = str(req.estimated_processing_time or "").lower()
+                        pname = getattr(req, "requirement_name", "Permit")
+                    elif isinstance(req, dict):
+                        ptime = str(req.get("estimated_processing_time", "")).lower()
+                        pname = req.get("requirement_name", "Permit")
+
+                    if "week" in ptime or "month" in ptime or "day" in ptime or len(ptime) > 0:
+                        has_long_lead_permit = True
+                        permit_name = pname
+                        break
 
                 if has_long_lead_permit:
                     # Informational / minor timeline alignment conflict
