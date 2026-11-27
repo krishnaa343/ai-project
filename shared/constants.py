@@ -22,8 +22,12 @@ ALL_AGENTS = [
 # API Cost estimation defaults (USD per 1,000,000 tokens) - configurable in settings
 DEFAULT_MODEL_PRICING = {
     "mock": {"input_per_million": 0.0, "output_per_million": 0.0},
-    "gpt-4o": {"input_per_million": 5.0, "output_per_million": 15.0},
-    "gpt-4o-mini": {"input_per_million": 0.15, "output_per_million": 0.60},
+    "gemini": {"input_per_million": 0.15, "output_per_million": 0.60},
+    "gemini-flash-lite-latest": {"input_per_million": 0.15, "output_per_million": 0.60},
+    "gemini-3.8-flash": {"input_per_million": 0.35, "output_per_million": 1.05},
+    "gemini-flash-latest": {"input_per_million": 0.35, "output_per_million": 1.05},
     "gemini-1.5-pro": {"input_per_million": 3.50, "output_per_million": 10.50},
     "gemini-1.5-flash": {"input_per_million": 0.35, "output_per_million": 1.05},
+    "gpt-4o": {"input_per_million": 5.0, "output_per_million": 15.0},
+    "gpt-4o-mini": {"input_per_million": 0.15, "output_per_million": 0.60},
 }

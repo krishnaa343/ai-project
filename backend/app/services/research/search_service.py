@@ -5,6 +5,7 @@ from backend.app.services.research.search_providers import BaseSearchProvider, M
 from backend.app.services.research.research_models import SearchResponse, SearchResultItem
 from backend.app.services.research.research_cache import research_cache
 from backend.app.services.research.research_utils import normalize_query
+from backend.app.services.llm.exceptions import SearchError
 
 
 class SearchService:
@@ -16,10 +17,20 @@ class SearchService:
     def __init__(self, provider: Optional[BaseSearchProvider] = None):
         if provider:
             self._provider = provider
-        elif settings.SEARCH_PROVIDER == "tavily" and settings.TAVILY_API_KEY:
+        elif settings.SEARCH_PROVIDER == "tavily":
+            if not settings.TAVILY_API_KEY:
+                raise SearchError(
+                    "TAVILY_API_KEY must be configured when SEARCH_PROVIDER is 'tavily'. "
+                    "Silent fallback to mock is strictly disabled."
+                )
             self._provider = TavilySearchProvider()
-        else:
+        elif settings.SEARCH_PROVIDER == "mock":
             self._provider = MockSearchProvider()
+        else:
+            raise SearchError(
+                f"Unsupported SEARCH_PROVIDER '{settings.SEARCH_PROVIDER}'. "
+                "Only 'tavily' (live) and 'mock' (testing) are supported."
+            )
 
     @property
     def provider(self) -> BaseSearchProvider:
@@ -32,30 +43,19 @@ class SearchService:
         self,
         query: str,
         max_results: Optional[int] = None,
-        bypass_cache: bool = False
+        bypass_cache: bool = True
     ) -> SearchResponse:
-        """Search a single query with caching."""
+        """Search a single query. Caching disabled to guarantee fresh live investigation results."""
         norm_q = normalize_query(query)
-        cache_key = f"search:{self._provider.provider_name}:{norm_q}"
-
-        if not bypass_cache:
-            cached_val: Optional[SearchResponse] = research_cache.get(cache_key)
-            if cached_val is not None:
-                cached_val.cached = True
-                return cached_val
-
         limit = max_results or settings.SEARCH_MAX_RESULTS
         response = await self._provider.search(query=norm_q, max_results=limit)
-
-        # Store in cache
-        research_cache.set(cache_key, response)
         return response
 
     async def multi_search(
         self,
         queries: List[str],
         max_results_per_query: int = 3,
-        bypass_cache: bool = False
+        bypass_cache: bool = True
     ) -> List[SearchResultItem]:
         """
         Execute multiple search queries in batch, deduplicating URLs across the aggregated result list.

@@ -19,9 +19,14 @@ class FinancialAssumptionsBuilder:
         budget = Decimal(str(business_input.available_investment))
         cat = business_input.business_category
         loc = business_input.target_location
+        name_lower = business_input.idea_name.lower()
+        cat_lower = cat.lower()
+
+        is_coffee_or_cafe = any(k in name_lower or k in cat_lower for k in ["coffee", "cafe", "café", "brew", "beverage", "bakery", "restaurant"])
 
         # 1. Derive Unit Selling Price: Check Agent 2 competitor pricing findings first
-        selling_price = Decimal("2400.00")  # Default B2B benchmark
+        default_price = Decimal("5.50") if is_coffee_or_cafe else Decimal("2400.00")
+        selling_price = default_price
         price_origin = "BENCHMARK_MODEL"
         if agent_2_findings:
             for f in agent_2_findings:
@@ -31,7 +36,8 @@ class FinancialAssumptionsBuilder:
                     break
 
         # 2. Derive Monthly Volume: Check Agent 1 SOM market sizing findings
-        monthly_volume = 30  # Default initial volume
+        default_volume = 2500 if is_coffee_or_cafe else 30
+        monthly_volume = default_volume
         volume_origin = "BENCHMARK_MODEL"
         if agent_1_findings:
             for f in agent_1_findings:
@@ -44,19 +50,40 @@ class FinancialAssumptionsBuilder:
                     break
 
         # 3. Allocation of initial budget into CAPEX components
-        # 60% of available investment into upfront CAPEX, 40% reserved for operational cash buffer
         allocated_capex = (budget * Decimal("0.60")).quantize(Decimal("0.01"))
-        equipment = (allocated_capex * Decimal("0.45")).quantize(Decimal("0.01"))
-        fitout = (allocated_capex * Decimal("0.30")).quantize(Decimal("0.01"))
-        licenses = (allocated_capex * Decimal("0.15")).quantize(Decimal("0.01"))
-        inventory = (allocated_capex * Decimal("0.05")).quantize(Decimal("0.01"))
+        if is_coffee_or_cafe:
+            equipment = (allocated_capex * Decimal("0.45")).quantize(Decimal("0.01"))
+            fitout = (allocated_capex * Decimal("0.30")).quantize(Decimal("0.01"))
+            licenses = (allocated_capex * Decimal("0.10")).quantize(Decimal("0.01"))
+            inventory = (allocated_capex * Decimal("0.15")).quantize(Decimal("0.01"))
+        else:
+            equipment = (allocated_capex * Decimal("0.45")).quantize(Decimal("0.01"))
+            fitout = (allocated_capex * Decimal("0.30")).quantize(Decimal("0.01"))
+            licenses = (allocated_capex * Decimal("0.15")).quantize(Decimal("0.01"))
+            inventory = (allocated_capex * Decimal("0.05")).quantize(Decimal("0.01"))
 
         # 4. Monthly OPEX estimations aligned with business category and scale
-        monthly_rent = Decimal("2500.00") if business_input.expected_scale != BusinessScale.MICRO else Decimal("1000.00")
-        monthly_payroll = Decimal("6000.00") if business_input.expected_scale != BusinessScale.MICRO else Decimal("3000.00")
-        monthly_marketing = Decimal("1500.00")
-        monthly_utilities = Decimal("500.00")
-        monthly_software = Decimal("800.00")
+        if business_input.expected_scale == BusinessScale.MICRO:
+            monthly_rent = Decimal("1000.00")
+            monthly_payroll = Decimal("3000.00")
+            monthly_marketing = Decimal("500.00")
+            monthly_utilities = Decimal("400.00")
+            monthly_software = Decimal("150.00")
+            cogs_pct = Decimal("0.30") if is_coffee_or_cafe else Decimal("0.25")
+        elif is_coffee_or_cafe:
+            monthly_rent = Decimal("1800.00")
+            monthly_payroll = Decimal("2600.00")
+            monthly_marketing = Decimal("500.00")
+            monthly_utilities = Decimal("600.00")
+            monthly_software = Decimal("150.00")
+            cogs_pct = Decimal("0.30")
+        else:
+            monthly_rent = Decimal("2500.00")
+            monthly_payroll = Decimal("6000.00")
+            monthly_marketing = Decimal("1500.00")
+            monthly_utilities = Decimal("500.00")
+            monthly_software = Decimal("800.00")
+            cogs_pct = Decimal("0.25")
 
         params = {
             "equipment": equipment,
@@ -71,8 +98,8 @@ class FinancialAssumptionsBuilder:
             "monthly_software": monthly_software,
             "selling_price": selling_price,
             "monthly_volume": monthly_volume,
-            "cogs_percentage": Decimal("0.25"),
-            "variable_cost_per_unit": (selling_price * Decimal("0.25")).quantize(Decimal("0.01")),
+            "cogs_percentage": cogs_pct,
+            "variable_cost_per_unit": (selling_price * cogs_pct).quantize(Decimal("0.01")),
             "discount_rate": 0.10,
         }
 

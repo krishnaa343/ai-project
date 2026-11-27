@@ -123,3 +123,21 @@ class FinancialFeasibilityReport(BaseModel):
     assumptions_register: List[FinancialAssumptionItem] = Field(default_factory=list)
     evidence_register: List[Dict[str, Any]] = Field(default_factory=list)
     confidence_rationale: str
+
+
+class FinancialLLMResult(BaseModel):
+    """Structured LLM output for dynamic, grounded financial parameters."""
+    equipment_capex: float = Field(default=15000.0, description="Estimated equipment, hardware or machinery cost in USD")
+    fitout_capex: float = Field(default=8000.0, description="Estimated facility fitout, renovation or site preparation cost in USD")
+    licenses_capex: float = Field(default=2000.0, description="Estimated initial statutory licenses, legal permits and registration in USD")
+    inventory_capex: float = Field(default=5000.0, description="Estimated initial stock, inventory, supplies, or raw material in USD")
+    monthly_rent: float = Field(default=1800.0, description="Realistic monthly facility lease or space cost in USD based on location")
+    monthly_payroll: float = Field(default=3500.0, description="Realistic total monthly payroll in USD for core operational team")
+    monthly_marketing: float = Field(default=800.0, description="Realistic monthly customer acquisition and marketing budget in USD")
+    monthly_utilities: float = Field(default=500.0, description="Realistic monthly utilities, maintenance and overhead in USD")
+    monthly_software: float = Field(default=300.0, description="Realistic monthly software, SaaS and cloud infrastructure cost in USD")
+    selling_price_per_unit: float = Field(default=25.0, description="Benchmark selling price or average order value per unit/transaction in USD")
+    estimated_monthly_volume: int = Field(default=800, description="Realistic monthly transaction volume or active paying customers at scale")
+    cogs_percentage: float = Field(default=0.35, description="Cost of goods sold / variable cost as a decimal percentage, e.g. 0.35 for 35%")
+    executive_summary: str = Field(default="Comprehensive financial feasibility evaluation based on live market parameters.", description="Executive financial narrative")
+    capital_adequacy_assessment: str = Field(default="Capital adequacy evaluated against upfront capex and initial working runway.", description="Detailed capital adequacy assessment")

@@ -109,6 +109,9 @@ class SynthesisEngine:
         if completed_count <= 2:
             verdict = FeasibilityVerdict.INSUFFICIENT_INFORMATION
             rationale = "Two or more specialist agents failed to complete analysis, preventing a definitive feasibility recommendation."
+        elif completed_count == 3:
+            verdict = FeasibilityVerdict.REQUIRES_FURTHER_RESEARCH
+            rationale = "One specialist agent failed to complete analysis; comprehensive multi-domain feasibility cannot be confirmed."
         elif critical_conflicts:
             verdict = FeasibilityVerdict.PROCEED_WITH_CONDITIONS
             rationale = (
@@ -124,6 +127,12 @@ class SynthesisEngine:
                 f"Commercial opportunity validated across market and competitors, but upfront CAPEX (${total_capex:,.2f}) "
                 f"exceeds immediate available funding (${avail_investment:,.2f}) by ${total_capex - avail_investment:,.2f} USD."
             )
+        elif comp_summary.get("competitor_count", 0) == 0:
+            verdict = FeasibilityVerdict.REQUIRES_FURTHER_RESEARCH
+            rationale = "Competitor intelligence discovered zero direct competitors or benchmarks; further research required before committing capital."
+        elif op_summary.get("statutory_requirements_count", 0) == 0:
+            verdict = FeasibilityVerdict.REQUIRES_FURTHER_RESEARCH
+            rationale = "Local statutory and licensing requirements could not be confirmed; regulatory feasibility remains uncertain."
         else:
             verdict = FeasibilityVerdict.PROCEED
             rationale = (

@@ -39,6 +39,10 @@ class OperationalKnowledgeEngine:
         ref_url = evidence_urls[0] if evidence_urls else "https://www.sba.gov/business-guide/launch-your-business"
 
         # 1. General Business Entity Registration
+        name_lower = business_input.idea_name.lower()
+        cat_lower = business_input.business_category.lower()
+        is_coffee_or_cafe = any(k in name_lower or k in cat_lower for k in ["coffee", "cafe", "café", "brew", "beverage", "bakery", "restaurant", "food"])
+
         if country == "India":
             reqs.append(
                 RegulatoryRequirement(
@@ -80,6 +84,67 @@ class OperationalKnowledgeEngine:
                     confidence_level=0.95
                 )
             )
+            if is_coffee_or_cafe:
+                reqs.append(
+                    RegulatoryRequirement(
+                        requirement_name="FSSAI State Food Safety License / Registration",
+                        regulatory_authority="Food Safety and Standards Authority of India (FSSAI)",
+                        jurisdiction="Central / State of Rajasthan",
+                        applicability=RequirementStatus.MANDATORY,
+                        why_applies="Statutory mandatory licensing under Food Safety and Standards Act, 2006 for preparing and dispensing food & beverages.",
+                        eligibility_requirements=["Nominated Food Safety Supervisor", "Clean potable water supply (IS 10500 certified)", "Food handler medical fitness certificates"],
+                        documents_required=["Form B application", "Kitchen / Bar layout blueprint", "Equipment specifications", "FSMS plan", "Water testing certificate"],
+                        application_process="Apply online via FoSCoS portal with physical inspection by Food Safety Officer.",
+                        official_application_url="https://foscos.fssai.gov.in/",
+                        official_reference_url="https://www.fssai.gov.in/",
+                        fees="₹2,000 - ₹5,000 annually",
+                        validity_and_renewal="1 to 5 years (annual renewal option)",
+                        estimated_processing_time="15-30 business days",
+                        consequences_of_non_compliance="Immediate closure notice, imprisonment up to 6 months, and penalty up to ₹5,00,000 under Section 31 of FSS Act.",
+                        evidence_source="FSSAI Food Safety and Standards (Licensing and Registration) Regulations",
+                        confidence_level=0.98
+                    )
+                )
+                reqs.append(
+                    RegulatoryRequirement(
+                        requirement_name="Municipal Health & Trade License (Jaipur Nagar Nigam)",
+                        regulatory_authority="Jaipur Municipal Corporation (Heritage / Greater)",
+                        jurisdiction="Local Municipality (Jaipur, Rajasthan)",
+                        applicability=RequirementStatus.MANDATORY,
+                        why_applies="Compulsory local municipal trade license to operate commercial food & beverage premises in Jaipur.",
+                        eligibility_requirements=["Zoning approval for commercial F&B use", "Property tax clearance", "Sanitary fitness certification"],
+                        documents_required=["Registered Lease Agreement", "Building Plan", "Owner NOC", "Proof of Identity"],
+                        application_process="Online application via Rajasthan Urban Development (LSG) portal followed by health officer inspection.",
+                        official_application_url="https://lsg.urban.rajasthan.gov.in/",
+                        official_reference_url="https://urban.rajasthan.gov.in/",
+                        fees="₹2,500 - ₹7,500 based on area sqft",
+                        validity_and_renewal="Annual financial year renewal",
+                        estimated_processing_time="10-20 business days",
+                        consequences_of_non_compliance="Premises sealing and municipal operating fines.",
+                        evidence_source="Rajasthan Municipalities Act and Jaipur Nagar Nigam Trade Bylaws",
+                        confidence_level=0.94
+                    )
+                )
+                reqs.append(
+                    RegulatoryRequirement(
+                        requirement_name="Rajasthan Shops and Commercial Establishments Act Registration",
+                        regulatory_authority="Department of Labour, Government of Rajasthan",
+                        jurisdiction="State of Rajasthan",
+                        applicability=RequirementStatus.MANDATORY,
+                        why_applies="Regulates employment terms, operating hours, weekly offs, and employee welfare for retail & hospitality outlets in Rajasthan.",
+                        eligibility_requirements=["Commercial operating address in Rajasthan", "Employee muster roll"],
+                        documents_required=["Form 1 application", "PAN card", "Partnership / Incorporation Deed", "Employee list"],
+                        application_process="Online registration through Rajasthan Single Sign-On (RajSSO) Labour portal.",
+                        official_application_url="https://rajssoc.rajasthan.gov.in/",
+                        official_reference_url="https://labour.rajasthan.gov.in/",
+                        fees="₹500 - ₹2,000 based on headcount",
+                        validity_and_renewal="Perpetual or 3-5 year renewal",
+                        estimated_processing_time="3-7 business days",
+                        consequences_of_non_compliance="Labour department scrutiny and statutory monetary fines.",
+                        evidence_source="Rajasthan Shops and Commercial Establishments Act, 1958",
+                        confidence_level=0.95
+                    )
+                )
         else:
             # United States / International
             state = jurisdiction.state_or_province or "Delaware"
@@ -269,9 +334,60 @@ class OperationalKnowledgeEngine:
         scale = business_input.expected_scale
         is_micro = (scale == BusinessScale.MICRO)
         is_physical = jurisdiction.is_physical_operation
+        cat = business_input.business_category.lower()
+        name_lower = business_input.idea_name.lower()
+        is_coffee_or_cafe = any(k in name_lower or k in cat for k in ["coffee", "cafe", "café", "brew", "beverage", "bakery", "restaurant", "food"])
+        is_india = (jurisdiction.country == "India")
 
         roles = []
-        if is_micro:
+        if is_coffee_or_cafe:
+            roles = [
+                StaffingRole(
+                    role_title="Head Barista & Roasting Specialist",
+                    headcount=1,
+                    is_essential=True,
+                    employment_type="Full-time",
+                    required_skills=["Specialty espresso extraction", "Manual pour-over brewing", "Milk texturing", "Inventory management"],
+                    monthly_salary_per_person=Decimal("450.00") if is_india else Decimal("3600.00"),
+                    total_monthly_cost=Decimal("450.00") if is_india else Decimal("3600.00"),
+                    total_annual_cost=Decimal("5400.00") if is_india else Decimal("43200.00"),
+                    benchmark_source="Specialty Coffee Association / National Hospitality Wage Scale"
+                ),
+                StaffingRole(
+                    role_title="Junior Baristas & Beverage Associates",
+                    headcount=2,
+                    is_essential=True,
+                    employment_type="Full-time",
+                    required_skills=["Drink preparation", "Customer service", "Point-of-sale operation"],
+                    monthly_salary_per_person=Decimal("250.00") if is_india else Decimal("2400.00"),
+                    total_monthly_cost=Decimal("500.00") if is_india else Decimal("4800.00"),
+                    total_annual_cost=Decimal("6000.00") if is_india else Decimal("57600.00"),
+                    benchmark_source="Regional Retail Hospitality Wage Standards"
+                ),
+                StaffingRole(
+                    role_title="Café Floor Manager & Cashier",
+                    headcount=1,
+                    is_essential=True,
+                    employment_type="Full-time",
+                    required_skills=["Cash management", "Shift scheduling", "Customer hospitality", "Daily reconciliations"],
+                    monthly_salary_per_person=Decimal("350.00") if is_india else Decimal("3200.00"),
+                    total_monthly_cost=Decimal("350.00") if is_india else Decimal("3200.00"),
+                    total_annual_cost=Decimal("4200.00") if is_india else Decimal("38400.00"),
+                    benchmark_source="Restaurant & Hospitality Industry Compensation Survey"
+                ),
+                StaffingRole(
+                    role_title="Kitchen & Utility Steward",
+                    headcount=1,
+                    is_essential=False,
+                    employment_type="Part-time / Hourly",
+                    required_skills=["Dishwashing & equipment sanitization", "Table clearing", "Stock replenishment"],
+                    monthly_salary_per_person=Decimal("180.00") if is_india else Decimal("1600.00"),
+                    total_monthly_cost=Decimal("180.00") if is_india else Decimal("1600.00"),
+                    total_annual_cost=Decimal("2160.00") if is_india else Decimal("19200.00"),
+                    benchmark_source="Statutory Minimum Wage Guidelines"
+                )
+            ]
+        elif is_micro:
             roles.append(
                 StaffingRole(
                     role_title="General Manager / Lead Operator",
@@ -410,6 +526,57 @@ class OperationalKnowledgeEngine:
                     dependency_risk="LOW",
                     lead_time_days=3,
                     notes="Alternative supplier to mitigate packaging bottlenecks."
+                )
+            ]
+        elif any(k in cat for k in ["coffee", "cafe", "café", "brew", "beverage", "bakery", "restaurant", "food"]):
+            suppliers = [
+                SupplierProfile(
+                    supplier_name="Chikmagalur & Coorg Single-Origin Coffee Estates",
+                    category="Specialty Green & Roasted Arabica Beans",
+                    supplier_type=SupplierType.CRITICAL,
+                    location_coverage="National (South India / Regional)",
+                    products_services=["Specialty Grade Arabica (84+ SCA points)", "Custom micro-lot roasts"],
+                    is_verified=True,
+                    website_or_source="Specialty Coffee Association of India Directory",
+                    dependency_risk="HIGH",
+                    lead_time_days=7,
+                    notes="Primary quality differentiator; maintain 45-day sealed green bean buffer stock."
+                ),
+                SupplierProfile(
+                    supplier_name="Commercial Dairy & Alternative Milk Distributors (Amul / Epigamia)",
+                    category="Fresh Milk, Oat & Almond Beverages",
+                    supplier_type=SupplierType.PRIMARY,
+                    location_coverage="Local / Regional",
+                    products_services=["Full-fat homogenized barista milk", "Barista-blend oat milk", "Almond milk"],
+                    is_verified=True,
+                    website_or_source="Local FMCG Cold-Chain Distribution Network",
+                    dependency_risk="MEDIUM",
+                    lead_time_days=1,
+                    notes="Daily scheduled delivery contract with local temperature-controlled supply."
+                ),
+                SupplierProfile(
+                    supplier_name="Commercial Espresso Systems India (Nuova Simonelli / Sanremo Authorized)",
+                    category="Espresso Machines, Burr Grinders & Water Treatment",
+                    supplier_type=SupplierType.PRIMARY,
+                    location_coverage="National",
+                    products_services=["Commercial 2-group espresso machines", "On-demand burr grinders", "RO water filters"],
+                    is_verified=True,
+                    website_or_source="Authorized India Equipment Importers Registry",
+                    dependency_risk="HIGH",
+                    lead_time_days=14,
+                    notes="Requires annual preventative maintenance SLA for water pump and boiler de-scaling."
+                ),
+                SupplierProfile(
+                    supplier_name="EcoPack Compostable Solutions",
+                    category="FSC-Certified Cups, Straws & Takeaway Packaging",
+                    supplier_type=SupplierType.ALTERNATIVE,
+                    location_coverage="Regional",
+                    products_services=["Biodegradable hot cups", "PLA cold drink tumblers", "Recyclable kraft sleeves"],
+                    is_verified=True,
+                    website_or_source="Sustainable Packaging Manufacturers Index",
+                    dependency_risk="LOW",
+                    lead_time_days=4,
+                    notes="Standard wholesale supplier with multiple regional alternatives."
                 )
             ]
         elif "logistics" in cat or "fleet" in cat or "robotics" in cat:

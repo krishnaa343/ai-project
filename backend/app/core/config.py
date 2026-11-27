@@ -33,17 +33,17 @@ class Settings(BaseSettings):
     DATABASE_MAX_OVERFLOW: int = 20
     DATABASE_POOL_TIMEOUT: int = 30
 
-    # LLM Infrastructure (Phase 3)
-    LLM_PROVIDER: str = "mock"  # "mock" | "openai"
-    LLM_MODEL: str = "gpt-4o-mini"
-    OPENAI_API_KEY: Optional[str] = None
+    # LLM Infrastructure (Google Gemini Exclusive Provider)
+    LLM_PROVIDER: str = "gemini"  # "gemini" | "mock"
+    LLM_MODEL: str = "gemini-flash-lite-latest"
     GEMINI_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: Optional[str] = None  # Deprecated / unused
     LLM_TEMPERATURE: float = 0.2
     LLM_MAX_OUTPUT_TOKENS: int = 2000
     LLM_TIMEOUT_SECONDS: int = 60
 
-    # Web Search Infrastructure (Phase 3)
-    SEARCH_PROVIDER: str = "mock"  # "mock" | "tavily"
+    # Web Search Infrastructure (Tavily Exclusive Provider)
+    SEARCH_PROVIDER: str = "tavily"  # "tavily" | "mock"
     TAVILY_API_KEY: Optional[str] = None
     SEARCH_MAX_RESULTS: int = 5
     SEARCH_TIMEOUT_SECONDS: int = 15

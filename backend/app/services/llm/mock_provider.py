@@ -85,23 +85,38 @@ class MockLLMProvider(BaseLLMProvider):
 
         logger.info(f"[MockLLM] generate_structured ({response_model.__name__}) for agent '{agent_id}'")
         
-        # Build mock data respecting model fields
-        mock_data = {}
-        for name, field in response_model.model_fields.items():
-            annotation = field.annotation
-            # Assign representative dummy values based on type
-            if annotation == str or (hasattr(annotation, "__name__") and annotation.__name__ == "str"):
-                mock_data[name] = f"Simulated {name} insight"
-            elif annotation in (int, float) or (hasattr(annotation, "__name__") and annotation.__name__ in ("int", "float")):
-                mock_data[name] = 100 if annotation == int else 0.85
-            elif annotation == bool or (hasattr(annotation, "__name__") and annotation.__name__ == "bool"):
-                mock_data[name] = True
-            elif hasattr(annotation, "__origin__") and annotation.__origin__ in (list, List):
-                mock_data[name] = ["Simulated observation A", "Simulated observation B"]
-            elif hasattr(annotation, "__origin__") and annotation.__origin__ in (dict, Dict):
-                mock_data[name] = {"metric": 100}
-            else:
-                mock_data[name] = None
+        def _mock_val(ann, default=None):
+            if default is not None and str(type(default)) != "<class 'pydantic_core._pydantic_core.PydanticUndefinedType'>":
+                return default
+            if ann == str or (hasattr(ann, "__name__") and ann.__name__ == "str"):
+                return "Simulated analysis finding"
+            if ann in (int, float) or (hasattr(ann, "__name__") and ann.__name__ in ("int", "float")):
+                return 100 if ann == int else 0.85
+            if ann == bool or (hasattr(ann, "__name__") and ann.__name__ == "bool"):
+                return True
+            origin = getattr(ann, "__origin__", None)
+            args = getattr(ann, "__args__", ())
+            if origin in (list, List):
+                if args and isinstance(args[0], type) and issubclass(args[0], BaseModel):
+                    return [_mock_model(args[0])]
+                if args and (args[0] == str or getattr(args[0], "__name__", "") == "str"):
+                    return ["Observation Alpha", "Observation Beta"]
+                if args and origin in (dict, Dict):
+                    return [{"metric": "val"}]
+                return []
+            if origin in (dict, Dict):
+                return {"metric": "simulated_value"}
+            if isinstance(ann, type) and issubclass(ann, BaseModel):
+                return _mock_model(ann)
+            return None
+
+        def _mock_model(model_cls):
+            data = {}
+            for fname, ffield in model_cls.model_fields.items():
+                data[fname] = _mock_val(ffield.annotation, getattr(ffield, "default", None))
+            return data
+
+        mock_data = _mock_model(response_model)
 
         try:
             parsed_instance = response_model.model_validate(mock_data)

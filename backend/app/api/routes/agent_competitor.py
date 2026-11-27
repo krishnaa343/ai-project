@@ -69,7 +69,7 @@ async def get_competitor_agent_status(
     if not exec_record:
         raise HTTPException(status_code=404, detail="Agent 2 execution record not found for this investigation")
 
-    has_report = investigation_id in _GENERATED_COMPETITOR_REPORTS
+    has_report = (investigation_id in _GENERATED_COMPETITOR_REPORTS) or (exec_record.execution_status == "COMPLETED")
     return {
         "investigation_id": investigation_id,
         "agent_id": AGENT_COMPETITOR,

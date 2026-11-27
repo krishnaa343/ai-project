@@ -196,3 +196,51 @@ class OperationalFeasibilityReport(BaseModel):
         "Statutory compliance, environmental clearances, and operational licenses must be confirmed directly with "
         "the appropriate local regulatory authorities or qualified legal counsel."
     )
+
+
+class OperationalLLMRequirement(BaseModel):
+    requirement_name: str
+    regulatory_authority: str
+    jurisdiction: str
+    is_mandatory: bool = True
+    why_applies: str
+    estimated_processing_time: str = "2-4 weeks"
+    consequences_of_non_compliance: str = "Statutory penalties or operational halt"
+
+
+class OperationalLLMRole(BaseModel):
+    role_title: str
+    headcount: int = 1
+    employment_type: str = "Full-time"
+    monthly_salary_usd: float = 500.0
+    required_skills: List[str] = Field(default_factory=list)
+
+
+class OperationalLLMSupplier(BaseModel):
+    category: str
+    name: str
+    item_or_service: str
+    criticality: str = "HIGH"
+
+
+class OperationalLLMRoadmapMilestone(BaseModel):
+    phase_number: int = 1
+    name: str
+    description: str
+    duration_weeks: int = 4
+    responsible_role: str = "Project Lead"
+
+
+class OperationalLLMResult(BaseModel):
+    """Structured LLM output for dynamic regulatory, facility, workforce, and supply findings."""
+    executive_summary: str = "Operational assessment and regulatory validation."
+    operational_complexity: str = "MODERATE"
+    facility_type: str = "Commercial Retail"
+    facility_sqft: int = 1200
+    monthly_rent_usd: float = 1800.0
+    location_suitability: str = "High-footfall commercial corridor"
+    key_licenses_and_permits: List[OperationalLLMRequirement] = Field(default_factory=list)
+    workforce_roles: List[OperationalLLMRole] = Field(default_factory=list)
+    key_suppliers: List[OperationalLLMSupplier] = Field(default_factory=list)
+    launch_roadmap: List[OperationalLLMRoadmapMilestone] = Field(default_factory=list)
+

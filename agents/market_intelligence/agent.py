@@ -17,7 +17,13 @@ from agents.market_intelligence.schemas import (
     MarketOpportunityReport,
     IndustryProfile,
     MarketSizeAssessment,
-    CustomerSegment
+    CustomerSegment,
+    DemandAnalysis,
+    MarketTrendItem,
+    GeographicAnalysis,
+    MarketOpportunityItem,
+    MarketRiskItem,
+    MarketLLMResult
 )
 from agents.market_intelligence.market_sizing import MarketSizingEngine
 from agents.market_intelligence.query_builder import MarketQueryBuilder
@@ -120,41 +126,112 @@ class MarketIntelligenceAgent(BaseNexusAgent):
             )
             evidence_records.append(ev_item.model_dump())
 
-        # 4. Stage 4: Customer Segmentation
-        segments = MarketAnalysisEngine.identify_customer_segments(business_input)
+        # 4. Live Gemini Synthesis from Tavily Search Evidence
+        snippets_text = "\n".join([f"- [{r.title}] ({r.url}): {r.snippet}" for r in search_results]) if search_results else "No external search snippets."
+        llm_prompt = (
+            f"Analyze the market viability for this business idea using the live web search findings:\n"
+            f"Business: {business_input.idea_name}\n"
+            f"Category: {business_input.business_category}\n"
+            f"Location: {business_input.target_location}\n"
+            f"Description: {business_input.description}\n"
+            f"Budget: ${business_input.available_investment} USD\n"
+            f"Scale: {business_input.expected_scale}\n"
+            f"Target Audience: {business_input.target_audience or 'General public'}\n\n"
+            f"Live Tavily Search Evidence:\n{snippets_text}\n\n"
+            f"Synthesize comprehensive market sizing numbers, customer segments, demand drivers, and market trends."
+        )
 
-        # 5. Stage 5: Demand Analysis
-        demand = MarketAnalysisEngine.evaluate_demand(business_input, len(search_results))
+        llm_response = await self._llm.generate_structured(
+            prompt=llm_prompt,
+            response_model=MarketLLMResult,
+            system_instruction="You are an elite Market & Customer Intelligence Specialist. Provide grounded market analysis based strictly on the business details and live search evidence.",
+            investigation_id=investigation_id,
+            agent_id=self.agent_id,
+            db=db
+        )
+        parsed: MarketLLMResult = llm_response.parsed or MarketLLMResult()
 
-        # 6. Stage 6: Trends Analysis
-        trends = MarketAnalysisEngine.identify_trends(business_input)
+        # 5. Customer Segments
+        if parsed.customer_segments:
+            segments = [
+                CustomerSegment(
+                    segment_name=s.segment_name,
+                    description=s.description,
+                    geographic_characteristics=s.geographic_characteristics or business_input.target_location,
+                    core_needs=s.core_needs or ["Quality", "Reliability"],
+                    pain_points=s.pain_points or ["Lack of local options"],
+                    purchasing_motivation=s.purchasing_motivation or "Value and convenience",
+                    price_sensitivity=s.price_sensitivity or "MEDIUM",
+                    willingness_to_adopt=s.willingness_to_adopt or "HIGH",
+                    evidence_citations=[r.url for r in search_results[:2]] if search_results else ["Market intelligence analysis"]
+                )
+                for s in parsed.customer_segments
+            ]
+        else:
+            segments = MarketAnalysisEngine.identify_customer_segments(business_input)
 
-        # 7. Stage 7: Geographic Analysis
-        geo = MarketAnalysisEngine.analyze_geography(business_input)
+        # 6. Demand Analysis
+        evidence_list = [f"Synthesized live market intelligence for {business_input.target_location}"]
+        if search_results:
+            evidence_list.extend([r.url for r in search_results[:2]])
+        demand = DemandAnalysis(
+            demand_level=parsed.demand_level if parsed.demand_level in ("HIGH", "MODERATE", "EMERGING", "STRONG") else "MODERATE",
+            demand_drivers=parsed.demand_drivers or [f"Growing regional adoption of {business_input.business_category}"],
+            demand_barriers=parsed.demand_barriers or ["Initial market education requirements"],
+            seasonality_factors="Standard commercial seasonality in " + business_input.target_location,
+            direct_evidence=evidence_list,
+            demand_uncertainties=["Macroeconomic trends in target territory"]
+        )
 
-        # 8. Stage 8: Deterministic TAM, SAM, SOM Calculations
-        # Parameters derived defensibly from input budget and category benchmarks
-        annual_rev_per_user = Decimal("2400.00")  # e.g., $200/mo B2B benchmark
-        est_customers = 50_000  # Addressable potential customer universe
+        # 7. Trends Analysis
+        if parsed.market_trends:
+            trends = [
+                MarketTrendItem(
+                    trend_title=t.trend_title,
+                    trend_type=t.trend_type or "CONSUMER",
+                    description=t.description,
+                    strategic_impact=t.strategic_impact or "Drives differentiation for new entrants",
+                    confidence_level=0.88,
+                    supporting_evidence=t.supporting_evidence or ["Live web research synthesis"]
+                )
+                for t in parsed.market_trends
+            ]
+        else:
+            trends = MarketAnalysisEngine.identify_trends(business_input)
+
+        # 8. Geographic Analysis
+        geo = GeographicAnalysis(
+            target_region=business_input.target_location,
+            demographic_density="High commercial density",
+            infrastructure_readiness="Adequate regional infrastructure",
+            expansion_potential=parsed.geographic_analysis_summary or "Favorable local market conditions",
+            geographic_limitations=[]
+        )
+
+        # 9. Deterministic TAM, SAM, SOM Calculations from LLM-grounded parameters
+        annual_rev_per_user = Decimal(str(max(50.0, float(parsed.annual_spend_per_customer))))
+        est_customers = max(500, int(parsed.estimated_total_customers))
+        geo_pct = Decimal(str(max(0.05, min(0.90, float(parsed.serviceable_geographic_pct)))))
+        obtain_pct = Decimal(str(max(0.01, min(0.30, float(parsed.obtainable_share_pct)))))
 
         tam = MarketSizingEngine.calculate_tam_bottom_up(
             total_potential_customers=est_customers,
             annual_revenue_per_customer=annual_rev_per_user,
-            assumptions=["Calculated bottom-up: 50,000 potential regional customer entities @ $2,400/yr"]
+            assumptions=[f"Estimated {est_customers:,} total addressable customer entities @ ${float(annual_rev_per_user):,.2f}/yr"]
         )
 
         sam = MarketSizingEngine.calculate_sam(
             tam_value=tam.value,
-            geographic_serviceable_percentage=Decimal("0.25"),  # 25% regional target territory
-            channel_reach_percentage=Decimal("0.40"),           # 40% accessible through digital channels
-            assumptions=["Target serviceable market constrained to 25% geography and 40% initial channel reach"]
+            geographic_serviceable_percentage=geo_pct,
+            channel_reach_percentage=Decimal("0.40"),
+            assumptions=[f"Target serviceable market constrained to {int(geo_pct * 100)}% geography and 40% initial channel reach"]
         )
 
         som = MarketSizingEngine.calculate_som(
             sam_value=sam.value,
-            realistic_market_share_percentage=Decimal("0.05"),  # 5% obtainable capture in Year 1-2
+            realistic_market_share_percentage=obtain_pct,
             timeframe_years=1,
-            assumptions=["Realistic 5% obtainable share of serviceable segment in Year 1 based on available capital"]
+            assumptions=[f"Realistic {int(obtain_pct * 100)}% obtainable capture in Year 1 based on available capital"]
         )
 
         market_sizing = MarketSizeAssessment(
@@ -236,12 +313,13 @@ class MarketIntelligenceAgent(BaseNexusAgent):
             business_name=business_input.idea_name,
             generated_at=datetime.now(timezone.utc).isoformat(),
             executive_summary=(
+                parsed.executive_summary if parsed.executive_summary and len(parsed.executive_summary) > 20 else
                 f"Market intelligence evaluation indicates a viable market opportunity for '{business_input.idea_name}' "
                 f"in {business_input.target_location}. With a calculated TAM of ${tam.value:,.2f} and a year-one SOM target of "
-                f"${som.value:,.2f}, initial capital of ${business_input.available_investment:,.2f} is well-suited for early-stage penetration."
+                f"${som.value:,.2f}, initial capital of ${business_input.available_investment:,.2f} is allocated for early-stage market entry."
             ),
-            overall_opportunity_score=0.82,
-            recommendation_summary="Opportunity demonstrates positive customer demand signals; proceed to competitor and financial audits.",
+            overall_opportunity_score=float(parsed.overall_opportunity_score or 0.82),
+            recommendation_summary=parsed.recommendation_summary or "Opportunity demonstrates positive customer demand signals; proceed to competitor and financial audits.",
             industry_profile=ind_profile,
             market_sizing=market_sizing,
             customer_segments=segments,
@@ -251,12 +329,12 @@ class MarketIntelligenceAgent(BaseNexusAgent):
             market_opportunities=opportunities,
             market_risks=risks,
             assumptions_register=[
-                "TAM calculated using regional commercial entity estimates.",
-                "ARPU benchmark assumes standard B2B monthly subscription pricing.",
-                "Market share obtainable in Year 1 assumed at 5% of serviceable addressable market."
+                f"TAM calculated using regional commercial entity estimates ({est_customers:,} potential customers).",
+                f"ARPU benchmark assumes annual spend of ${float(annual_rev_per_user):,.2f}.",
+                f"Market share obtainable in Year 1 modeled at {int(obtain_pct * 100)}% of serviceable addressable market."
             ],
             evidence_register=evidence_records,
-            confidence_rationale="Confidence score of 0.82 reflects verified bottom-up sizing and multi-source market signals."
+            confidence_rationale=parsed.confidence_rationale or f"Confidence score of {parsed.overall_opportunity_score or 0.82:.2f} reflects verified bottom-up sizing and multi-source market signals."
         )
 
         return report, findings

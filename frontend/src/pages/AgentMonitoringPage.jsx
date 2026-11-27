@@ -23,7 +23,7 @@ export default function AgentMonitoringPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {agents.map((agent) => (
+        {(Array.isArray(agents) ? agents : []).map((agent) => (
           <div key={agent.agent_id} className="bg-nexus-card border border-nexus-border rounded p-5 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">

@@ -84,7 +84,10 @@ class TavilySearchProvider(BaseSearchProvider):
     """
 
     def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or settings.TAVILY_API_KEY
+        if api_key is not None:
+            self.api_key = api_key
+        else:
+            self.api_key = settings.TAVILY_API_KEY
         if not self.api_key:
             raise SearchError("TAVILY_API_KEY must be configured to use TavilySearchProvider")
         self.endpoint = "https://api.tavily.com/search"

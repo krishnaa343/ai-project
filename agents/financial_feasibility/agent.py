@@ -1,3 +1,4 @@
+
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -22,7 +23,8 @@ from agents.financial_feasibility.schemas import (
     BreakEvenAnalysis,
     InvestmentReturnMetrics,
     SensitivityVariableResult,
-    MonteCarloSimulationResult
+    MonteCarloSimulationResult,
+    FinancialLLMResult
 )
 from agents.financial_feasibility.calculators import FinancialCalculators
 from agents.financial_feasibility.financial_assumptions import FinancialAssumptionsBuilder
@@ -163,6 +165,69 @@ class FinancialFeasibilityAgent(BaseNexusAgent):
             agent_1_findings=agent_1_findings,
             agent_2_findings=agent_2_findings
         )
+
+        # 4b. Live Gemini LLM Grounded Parameter Optimization
+        llm_prompt = f"""You are the Chief Financial Officer & Senior Financial Analyst for NEXUS Business Intelligence.
+Evaluate this business venture and provide realistic, grounded financial parameters calibrated for the location, scale, and budget.
+
+BUSINESS DETAILS:
+- Idea / Name: {business_input.idea_name}
+- Industry Category: {business_input.business_category}
+- Description: {business_input.description}
+- Target Location: {business_input.target_location}
+- Proposed Capital / Investment Budget: ${float(business_input.available_investment):,.2f} USD
+- Target Scale: {business_input.expected_scale}
+- Target Audience: {business_input.target_audience or 'General market'}
+
+LIVE TAVILY SEARCH RESEARCH:
+{chr(10).join([f"- {r.title}: {r.snippet}" for r in search_results]) if search_results else "No live snippets retrieved."}
+
+TASK:
+Provide realistic, mathematically sensible numbers (all in USD):
+1. Equipment CAPEX, Fitout CAPEX, Licenses CAPEX, Inventory CAPEX
+2. Monthly Rent, Payroll, Marketing, Utilities, Software
+3. Selling price per unit / average transaction value, estimated monthly volume, COGS percentage
+4. Strategic executive summary and capital adequacy assessment
+
+Calibrate strictly to the venture type (e.g. coffee shop vs EV charging vs dairy) and target geography.
+"""
+        llm_exec = None
+        try:
+            llm_exec = await self._llm.generate_structured(
+                response_model=FinancialLLMResult,
+                prompt=llm_prompt,
+                system_instruction="You are NEXUS Agent 3 (Financial Feasibility). Deliver strictly grounded, realistic financial parameters in structured format.",
+                temperature=0.2
+            )
+        except Exception as e:
+            logger.warning(f"Agent 3 LLM structured call error: {e}. Preserving fallback parameters.")
+
+        if llm_exec:
+            if llm_exec.equipment_capex > 0:
+                params["equipment"] = Decimal(str(round(llm_exec.equipment_capex, 2)))
+            if llm_exec.fitout_capex > 0:
+                params["fitout"] = Decimal(str(round(llm_exec.fitout_capex, 2)))
+            if llm_exec.licenses_capex > 0:
+                params["licenses"] = Decimal(str(round(llm_exec.licenses_capex, 2)))
+            if llm_exec.inventory_capex > 0:
+                params["inventory"] = Decimal(str(round(llm_exec.inventory_capex, 2)))
+            if llm_exec.monthly_rent > 0:
+                params["monthly_rent"] = Decimal(str(round(llm_exec.monthly_rent, 2)))
+            if llm_exec.monthly_payroll > 0:
+                params["monthly_payroll"] = Decimal(str(round(llm_exec.monthly_payroll, 2)))
+            if llm_exec.monthly_marketing > 0:
+                params["monthly_marketing"] = Decimal(str(round(llm_exec.monthly_marketing, 2)))
+            if llm_exec.monthly_utilities > 0:
+                params["monthly_utilities"] = Decimal(str(round(llm_exec.monthly_utilities, 2)))
+            if llm_exec.monthly_software > 0:
+                params["monthly_software"] = Decimal(str(round(llm_exec.monthly_software, 2)))
+            if llm_exec.selling_price_per_unit > 0:
+                params["selling_price"] = Decimal(str(round(llm_exec.selling_price_per_unit, 2)))
+            if llm_exec.estimated_monthly_volume > 0:
+                params["monthly_volume"] = int(llm_exec.estimated_monthly_volume)
+            if 0 < llm_exec.cogs_percentage < 1:
+                params["cogs_percentage"] = float(llm_exec.cogs_percentage)
+            params["variable_cost_per_unit"] = params["selling_price"] * Decimal(str(params["cogs_percentage"]))
 
         # 5. Deterministic CAPEX Calculation
         capex = FinancialCalculators.compute_capex(
@@ -331,14 +396,16 @@ class FinancialFeasibilityAgent(BaseNexusAgent):
             business_name=business_input.idea_name,
             generated_at=datetime.now(timezone.utc).isoformat(),
             executive_summary=(
-                f"Financial feasibility modeling evaluates '{business_input.idea_name}' as {verdict}. "
-                f"With upfront CAPEX of ${capex.total_capex:,.2f} USD and steady-state monthly OPEX of "
-                f"${opex.total_monthly_opex:,.2f} USD, the venture achieves break-even at {break_even.break_even_units_monthly} "
-                f"monthly sales units. The 3-year discounted cash flow analysis generates a positive NPV of "
-                f"${returns.net_present_value:,.2f} USD with an estimated payback period of {returns.payback_period_months or 'N/A'} months."
+                llm_exec.executive_summary if (llm_exec and llm_exec.executive_summary) else (
+                    f"Financial feasibility modeling evaluates '{business_input.idea_name}' as {verdict}. "
+                    f"With upfront CAPEX of ${capex.total_capex:,.2f} USD and steady-state monthly OPEX of "
+                    f"${opex.total_monthly_opex:,.2f} USD, the venture achieves break-even at {break_even.break_even_units_monthly} "
+                    f"monthly sales units. The 3-year discounted cash flow analysis generates a positive NPV of "
+                    f"${returns.net_present_value:,.2f} USD with an estimated payback period of {returns.payback_period_months or 'N/A'} months."
+                )
             ),
             overall_financial_viability_verdict=verdict,
-            capital_adequacy_assessment=adequacy,
+            capital_adequacy_assessment=llm_exec.capital_adequacy_assessment if (llm_exec and llm_exec.capital_adequacy_assessment) else adequacy,
             capex=capex,
             opex=opex,
             revenue_scenarios=revenue_scenarios,

@@ -28,7 +28,11 @@ class OpenAIProvider(BaseLLMProvider):
         model_name: Optional[str] = None,
         timeout: Optional[int] = None,
     ):
-        self.api_key = api_key or settings.OPENAI_API_KEY
+        if api_key is not None:
+            self.api_key = api_key
+        else:
+            self.api_key = settings.OPENAI_API_KEY
+
         if not self.api_key:
             raise LLMConfigurationError("OPENAI_API_KEY must be provided to use OpenAIProvider")
 

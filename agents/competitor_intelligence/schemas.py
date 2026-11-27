@@ -120,3 +120,34 @@ class CompetitiveIntelligenceReport(BaseModel):
     evidence_register: List[Dict[str, Any]] = Field(default_factory=list)
     assumptions_register: List[str] = Field(default_factory=list)
     confidence_rationale: str
+
+
+class ExtractedCompetitor(BaseModel):
+    name: str = "Regional Competitor"
+    competitor_type: str = "DIRECT"
+    website: str = ""
+    location: str = ""
+    typical_price: float = 50.0
+    min_price: float = 20.0
+    max_price: float = 100.0
+    offerings: List[Dict[str, Any]] = Field(default_factory=list)
+    key_features: List[str] = Field(default_factory=list)
+    rating: float = 4.2
+    review_count: int = 120
+    strengths: List[str] = Field(default_factory=list)
+    weaknesses: List[str] = Field(default_factory=list)
+    market_positioning: str = "Commercial"
+
+
+class CompetitorLLMResult(BaseModel):
+    executive_summary: str = "Comprehensive competitor audit."
+    overall_competitive_threat_level: str = "MEDIUM"
+    strategic_verdict: str = "Market entry viable with differentiated positioning."
+    competitors: List[ExtractedCompetitor] = Field(default_factory=list)
+    swot_strengths: List[str] = Field(default_factory=list)
+    swot_weaknesses: List[str] = Field(default_factory=list)
+    swot_opportunities: List[str] = Field(default_factory=list)
+    swot_threats: List[str] = Field(default_factory=list)
+    market_gaps: List[Dict[str, str]] = Field(default_factory=list)
+    differentiation_strategies: List[Dict[str, str]] = Field(default_factory=list)
+    confidence_rationale: str = "Derived from real-time web research and competitor audit."

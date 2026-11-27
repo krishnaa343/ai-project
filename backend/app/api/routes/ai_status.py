@@ -14,7 +14,8 @@ class AIStatusResponse(BaseModel):
     temperature: float
     max_output_tokens: int
     timeout_seconds: int
-    openai_configured: bool
+    gemini_configured: bool
+    openai_configured: bool = False
     status: str
 
 
@@ -29,6 +30,7 @@ async def get_ai_status():
         temperature=settings.LLM_TEMPERATURE,
         max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
         timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
-        openai_configured=bool(settings.OPENAI_API_KEY),
+        gemini_configured=bool(settings.GEMINI_API_KEY),
+        openai_configured=False,
         status="operational"
     )

@@ -70,7 +70,7 @@ async def get_market_agent_status(
     if not exec_record:
         raise HTTPException(status_code=404, detail="Agent 1 execution record not found for this investigation")
 
-    has_report = investigation_id in _GENERATED_MARKET_REPORTS
+    has_report = (investigation_id in _GENERATED_MARKET_REPORTS) or (exec_record.execution_status == "COMPLETED")
     return {
         "investigation_id": investigation_id,
         "agent_id": AGENT_MARKET,

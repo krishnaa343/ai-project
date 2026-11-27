@@ -33,10 +33,13 @@ from agents.operational_regulatory.schemas import (
     RequirementStatus,
     InfrastructureRequirement,
     WorkforceAssessment,
+    StaffingRole,
     SupplyChainAssessment,
+    SupplierProfile,
     OperationalCostAssessment,
     OperationalRiskItem,
     LaunchMilestone,
+    OperationalLLMResult
 )
 from agents.operational_regulatory.jurisdiction import JurisdictionClassifier
 from agents.operational_regulatory.knowledge_engine import OperationalKnowledgeEngine
@@ -161,42 +164,149 @@ class OperationalRegulatoryAgent(BaseNexusAgent):
             )
             evidence_records.append(ev_item.model_dump())
 
-        # 5. Build Regulatory Compliance Requirements
+        # 5. Build Base Regulatory, Infrastructure, Workforce, Supply Chain
         regulatory_compliance = OperationalKnowledgeEngine.build_regulatory_requirements(
             jurisdiction=jurisdiction,
             business_input=business_input,
             evidence_urls=evidence_urls
         )
-
-        # 6. Build Infrastructure & Location Assessment
         infrastructure = OperationalKnowledgeEngine.build_infrastructure(
             jurisdiction=jurisdiction,
             business_input=business_input
         )
-
-        # 7. Build Workforce & Staffing Assessment
         workforce = OperationalKnowledgeEngine.build_workforce(
             business_input=business_input,
             jurisdiction=jurisdiction
         )
-
-        # 8. Build Supplier & Supply Chain Assessment
         supply_chain = OperationalKnowledgeEngine.build_supply_chain(
             business_input=business_input,
             jurisdiction=jurisdiction
         )
+        risks = OperationalKnowledgeEngine.build_operational_risks()
+        roadmap = OperationalKnowledgeEngine.build_launch_roadmap()
+
+        # 5b. Live Gemini LLM Grounded Operational & Regulatory Synthesis
+        llm_prompt = f"""You are the Chief Operating Officer and Head Regulatory Counsel for NEXUS Business Intelligence.
+Evaluate the statutory regulatory requirements, facility needs, staffing structure, and launch roadmap for this venture in the target location.
+
+BUSINESS DETAILS:
+- Name / Concept: {business_input.idea_name}
+- Industry: {business_input.business_category}
+- Description: {business_input.description}
+- Target Location: {business_input.target_location} (Country: {jurisdiction.country}, State/City: {jurisdiction.state_or_province or jurisdiction.city_or_municipality or 'Urban'})
+- Target Scale: {business_input.expected_scale}
+- Available Budget: ${float(business_input.available_investment):,.2f} USD
+
+LIVE RESEARCH SNIPPETS (TAVILY):
+{chr(10).join([f"- {r.title}: {r.snippet}" for r in search_results]) if search_results else "No live snippets retrieved."}
+
+TASK:
+1. Identify 3-5 real statutory regulatory licenses, health/safety permits, environmental or commercial registrations required in this city/country (e.g. FSSAI / Nagar Nigam trade license / GST in India, FDA / local health permits in US, etc.).
+2. Define facility requirements (type, square footage, realistic local monthly rent in USD).
+3. Define 2-4 operational workforce roles with local salary rates in USD.
+4. Identify 2-3 key supply chain suppliers/vendors.
+5. Create a 3-4 phase launch roadmap with milestone names and duration weeks.
+6. Provide an operational complexity rating and executive summary.
+"""
+        llm_exec = None
+        try:
+            llm_exec = await self._llm.generate_structured(
+                response_model=OperationalLLMResult,
+                prompt=llm_prompt,
+                system_instruction="You are NEXUS Agent 4 (Operational & Regulatory Intelligence). Deliver strictly grounded, location-specific operational and regulatory requirements.",
+                temperature=0.2
+            )
+        except Exception as e:
+            logger.warning(f"Agent 4 LLM structured call error: {e}. Preserving fallback parameters.")
+
+        if llm_exec:
+            # Map dynamic regulatory requirements if generated
+            if llm_exec.key_licenses_and_permits:
+                dynamic_regs = []
+                for p in llm_exec.key_licenses_and_permits:
+                    dynamic_regs.append(
+                        RegulatoryRequirement(
+                            requirement_name=p.requirement_name,
+                            regulatory_authority=p.regulatory_authority,
+                            jurisdiction=p.jurisdiction or jurisdiction.country,
+                            applicability=RequirementStatus.MANDATORY if p.is_mandatory else RequirementStatus.CONDITIONAL,
+                            why_applies=p.why_applies,
+                            eligibility_requirements=["Standard business registration", "Compliant commercial premises"],
+                            documents_required=["Application form", "Identity/address proof", "Premises lease/deed"],
+                            estimated_processing_time=p.estimated_processing_time,
+                            consequences_of_non_compliance=p.consequences_of_non_compliance,
+                            confidence_level=0.88
+                        )
+                    )
+                regulatory_compliance = dynamic_regs
+
+            # Map facility
+            if llm_exec.facility_type:
+                infrastructure.facility_type = llm_exec.facility_type
+            if llm_exec.facility_sqft > 0:
+                infrastructure.space_requirement_sqft = llm_exec.facility_sqft
+            if llm_exec.monthly_rent_usd > 0:
+                infrastructure.estimated_monthly_facility_cost = Decimal(str(round(llm_exec.monthly_rent_usd, 2)))
+            if llm_exec.location_suitability:
+                infrastructure.location_suitability = llm_exec.location_suitability
+
+            # Map workforce roles
+            if llm_exec.workforce_roles:
+                dynamic_roles = []
+                total_headcount = 0
+                total_payroll = Decimal("0.0")
+                for r in llm_exec.workforce_roles:
+                    sal = Decimal(str(round(r.monthly_salary_usd, 2)))
+                    cnt = max(1, r.headcount)
+                    total_headcount += cnt
+                    total_payroll += (sal * cnt)
+                    dynamic_roles.append(
+                        StaffingRole(
+                            role_title=r.role_title,
+                            headcount=cnt,
+                            is_essential=True,
+                            employment_type=r.employment_type or "Full-time",
+                            required_skills=r.required_skills or ["Domain experience"],
+                            monthly_salary_per_person=sal,
+                            total_monthly_cost=sal * cnt,
+                            total_annual_cost=sal * cnt * 12,
+                            confidence=0.85
+                        )
+                    )
+                workforce = WorkforceAssessment(
+                    roles=dynamic_roles,
+                    total_initial_headcount=total_headcount,
+                    total_monthly_payroll=total_payroll,
+                    total_annual_payroll=total_payroll * 12,
+                    talent_availability_assessment="Moderate local talent pool available.",
+                    recruitment_timeline_weeks=4
+                )
+
+            # Map launch roadmap
+            if llm_exec.launch_roadmap:
+                dynamic_milestones = []
+                for m in llm_exec.launch_roadmap:
+                    dynamic_milestones.append(
+                        LaunchMilestone(
+                            milestone_id=f"MILE-{uuid.uuid4().hex[:6].upper()}",
+                            phase_number=m.phase_number,
+                            name=m.name,
+                            description=m.description,
+                            responsible_role=m.responsible_role,
+                            estimated_duration_weeks=m.duration_weeks,
+                            required_approvals=["Permits granted", "Execution sign-off"],
+                            estimated_cost=Decimal("2000.00"),
+                            completion_criteria=f"Complete {m.name} deliverables.",
+                            status="PENDING"
+                        )
+                    )
+                roadmap = dynamic_milestones
 
         # 9. Build Operational Costs Assessment
         operational_costs = OperationalKnowledgeEngine.build_operational_costs(
             workforce=workforce,
             infrastructure=infrastructure
         )
-
-        # 10. Operational Risk Assessment (5x5 matrix)
-        risks = OperationalKnowledgeEngine.build_operational_risks()
-
-        # 11. Launch Roadmap
-        roadmap = OperationalKnowledgeEngine.build_launch_roadmap()
 
         # 12. Evaluate Operational Feasibility Verdict
         # Transparent rule: If critical unresolved legal prohibition -> NOT_FEASIBLE;
@@ -308,12 +418,14 @@ class OperationalRegulatoryAgent(BaseNexusAgent):
             generated_at=datetime.now(timezone.utc).isoformat(),
             overall_verdict=verdict,
             executive_summary=(
-                f"Operational analysis evaluates '{business_input.idea_name}' as {verdict.value}. "
-                f"Statutory requirements in {jurisdiction.country} necessitate entity registration, tax compliance, "
-                f"and municipal site permits. Infrastructure needs specify a {infrastructure.facility_type} ({infrastructure.space_requirement_sqft or 2000} sqft) "
-                f"with ${operational_costs.total_monthly_operating_costs:,.2f} USD monthly operating overhead. "
-                f"Workforce model establishes {workforce.total_initial_headcount} initial roles, and launch roadmap outlines "
-                f"a 6-stage operational rollout across 16 weeks."
+                llm_exec.executive_summary if (llm_exec and llm_exec.executive_summary) else (
+                    f"Operational analysis evaluates '{business_input.idea_name}' as {verdict.value}. "
+                    f"Statutory requirements in {jurisdiction.country} necessitate entity registration, tax compliance, "
+                    f"and municipal site permits. Infrastructure needs specify a {infrastructure.facility_type} ({infrastructure.space_requirement_sqft or 2000} sqft) "
+                    f"with ${operational_costs.total_monthly_operating_costs:,.2f} USD monthly operating overhead. "
+                    f"Workforce model establishes {workforce.total_initial_headcount} initial roles, and launch roadmap outlines "
+                    f"a 6-stage operational rollout across 16 weeks."
+                )
             ),
             verdict_rationale=verdict_rationale,
             jurisdiction=jurisdiction,

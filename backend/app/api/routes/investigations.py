@@ -12,6 +12,9 @@ from shared.schemas import BusinessInput, BusinessScale
 from backend.app.database.dependencies import get_db
 from backend.app.models.investigation import Investigation
 from backend.app.models.agent_execution import AgentExecution
+from backend.app.models.evidence_source import EvidenceSource
+from backend.app.models.llm_usage import LLMUsageRecord
+from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from pydantic import BaseModel, Field
 
@@ -140,3 +143,123 @@ async def get_investigation(
     if not inv:
         raise HTTPException(status_code=404, detail="Investigation not found")
     return _model_to_response(inv)
+
+
+class SpecialistDiagnostic(BaseModel):
+    agent_id: str
+    agent_name: str
+    provider_used: str
+    model_name: str
+    execution_status: str
+    duration_ms: Optional[int] = None
+    tokens_used: int = 0
+    evidence_count: int = 0
+    traceable_urls_count: int = 0
+    error_details: Optional[str] = None
+
+
+class InvestigationDiagnosticsResponse(BaseModel):
+    investigation_id: str
+    investigation_reference: str
+    active_llm_provider: str
+    active_search_provider: str
+    configured_model_name: str
+    is_mock_mode: bool
+    live_vs_mock_indicator: str
+    specialists: List[SpecialistDiagnostic]
+    total_evidence_count: int
+    total_tokens_consumed: int
+
+
+AGENT_NAME_MAP = {
+    "agent_1_market_customer": "Market & Customer Intelligence",
+    "agent_2_competitor_strategic": "Competitor & Strategic Intelligence",
+    "agent_3_financial_feasibility": "Financial Feasibility & Investment",
+    "agent_4_operational_regulatory": "Operational & Regulatory Intelligence"
+}
+
+
+@router.get("/{investigation_id}/diagnostics", response_model=InvestigationDiagnosticsResponse)
+async def get_investigation_diagnostics(
+    investigation_id: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Returns technical API execution diagnostics for an investigation.
+    Shows real API provider status (Gemini + Tavily), durations, token counts,
+    and traceable evidence per specialist agent.
+    """
+    stmt = select(Investigation).where(Investigation.id == investigation_id)
+    inv = db.scalar(stmt)
+    if not inv:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    is_mock = settings.is_mock_mode()
+    llm_prov = "MOCK PROVIDER" if is_mock else "Google Gemini API"
+    search_prov = "MOCK PROVIDER" if is_mock else "Tavily Search API"
+    model_name = settings.GEMINI_MODEL or "gemini-flash-lite-latest"
+
+    specialist_keys = [
+        "agent_1_market_customer",
+        "agent_2_competitor_strategic",
+        "agent_3_financial_feasibility",
+        "agent_4_operational_regulatory"
+    ]
+
+    exec_map = {e.agent_id: e for e in inv.agent_executions} if inv.agent_executions else {}
+    evidence_list = inv.evidence_sources if inv.evidence_sources else []
+    llm_records = inv.llm_usage_records if inv.llm_usage_records else []
+
+    specialists: List[SpecialistDiagnostic] = []
+    total_tokens = 0
+
+    for a_id in specialist_keys:
+        e = exec_map.get(a_id)
+        a_ev = [ev for ev in evidence_list if ev.agent_id == a_id]
+        a_tokens = sum(r.total_tokens for r in llm_records if r.agent_id == a_id)
+        total_tokens += a_tokens
+
+        duration = None
+        if e and e.started_at and e.completed_at:
+            duration = int((e.completed_at - e.started_at).total_seconds() * 1000)
+
+        # Determine real execution status
+        if not e or e.execution_status == "PENDING":
+            status_text = "NOT EXECUTED"
+        elif e.execution_status == "FAILED":
+            status_text = "FAILED"
+        elif is_mock:
+            status_text = "MOCK / TEST MODE"
+        elif e.execution_status == "COMPLETED":
+            status_text = "LIVE SUCCESS"
+        else:
+            status_text = e.execution_status
+
+        specialists.append(
+            SpecialistDiagnostic(
+                agent_id=a_id,
+                agent_name=AGENT_NAME_MAP.get(a_id, a_id),
+                provider_used=f"{llm_prov} + {search_prov}",
+                model_name=model_name,
+                execution_status=status_text,
+                duration_ms=duration,
+                tokens_used=a_tokens,
+                evidence_count=len(a_ev),
+                traceable_urls_count=len([ev for ev in a_ev if ev.source_url and ev.source_url.startswith("http")]),
+                error_details=e.error_message if e and e.error_message else None
+            )
+        )
+
+    return InvestigationDiagnosticsResponse(
+        investigation_id=inv.id,
+        investigation_reference=inv.investigation_reference,
+        active_llm_provider=llm_prov,
+        active_search_provider=search_prov,
+        configured_model_name=model_name,
+        is_mock_mode=is_mock,
+        live_vs_mock_indicator="MOCK MODE (SYNTHETIC BENCHMARKS)" if is_mock else "LIVE PRODUCTION (GEMINI + TAVILY)",
+        specialists=specialists,
+        total_evidence_count=len(evidence_list),
+        total_tokens_consumed=total_tokens
+    )
+
